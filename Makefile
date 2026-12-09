@@ -6,7 +6,7 @@ SRC_DIR = src
 PROG_DIR = programs
 BIN_DIR = bin
 
-COMMON_SRCS = $(SRC_DIR)/error_handler.c
+COMMON_SRCS = $(SRC_DIR)/error_handler.c $(SRC_DIR)/logger.c
 COMMON_OBJS = $(COMMON_SRCS:.c=.o)
 
 TARGETS = $(BIN_DIR)/dyrektor \

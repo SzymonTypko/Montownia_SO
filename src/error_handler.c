@@ -7,13 +7,21 @@
 #include <limits.h>
 #include <sys/resource.h>
 
+#define ANSI_RESET       "\x1b[0m"
+#define ANSI_CRIT_RED    "\x1b[1;31m"
+#define ANSI_WARN_ORANGE "\x1b[38;5;208m"
+
 void fatal_error(const char *msg) {
+    fprintf(stderr, "%s[BLAD KRYTYCZNY] ", ANSI_CRIT_RED);
     perror(msg);
+    fprintf(stderr, "%s", ANSI_RESET);
     exit(EXIT_FAILURE);
 }
 
 void log_sys_warning(const char *msg) {
+    fprintf(stderr, "%s[OSTRZEZENIE] ", ANSI_WARN_ORANGE);
     perror(msg);
+    fprintf(stderr, "%s", ANSI_RESET);
 }
 
 long get_max_user_processes(void) {
@@ -34,7 +42,7 @@ int parse_arg(const char *arg_str, const char *param_name) {
     long val = strtol(arg_str, &endptr, 10);
 
     if (errno == ERANGE || val < INT_MIN || val > INT_MAX || *arg_str == '\0' || *endptr != '\0') {
-        fprintf(stderr, "Blad: Niepoprawna wartosc '%s' dla parametru %s.\n", arg_str, param_name);
+        fprintf(stderr, "%s[BLAD ARGUMENTU] Niepoprawna wartosc '%s' dla parametru %s%s\n", ANSI_WARN_ORANGE, arg_str, param_name, ANSI_RESET);
         exit(EXIT_FAILURE);
     }
     return (int)val;
