@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <unistd.h>
+#include <time.h>
 
 // kolory
 #define ANSI_RESET   "\x1b[0m"
@@ -32,11 +33,21 @@ static const char *get_role_color(LogRole role) {
     }
 }
 
+static void get_current_time_str(char *buffer, size_t size) {
+    time_t now = time(NULL);
+    struct tm tm_info;
+    localtime_r(&now, &tm_info);
+    strftime(buffer, size, "%H:%M:%S", &tm_info);
+}
+
 void logger_init(void) {
     FILE *file = fopen(LOG_FILENAME, "w");
     if (file == NULL) {
         fatal_error("Blad fopen() w logger_init()");
     }
+
+    char time_str[16];
+    get_current_time_str(time_str, sizeof(time_str));
 
     fprintf(file, "jakis naglowek\n");
     if (fclose(file) != 0) {
@@ -46,6 +57,9 @@ void logger_init(void) {
 
 void log_event(LogRole role, const char *format, ...) {
     char msg_buf[512];
+    char time_str[16];
+
+    get_current_time_str(time_str, sizeof(time_str));
 
     // to jest po to abym mogl uzyc ... (zmienna liczba argumentow)
     // log_event(ROLE_DYREKTOR, "Start symulacji"); // normalnie
@@ -60,7 +74,7 @@ void log_event(LogRole role, const char *format, ...) {
     const char *color = get_role_color(role);
     pid_t pid = getpid();
 
-    printf("%s[%-9s | PID:%d]%s %s\n", color, name, pid, ANSI_RESET, msg_buf);
+    printf("[%s] %s[%-9s | PID:%d]%s %s\n", time_str, color, name, pid, ANSI_RESET, msg_buf);
     fflush(stdout);
 
     FILE *file = fopen(LOG_FILENAME, "a");
@@ -69,7 +83,7 @@ void log_event(LogRole role, const char *format, ...) {
         return;
     }
 
-    fprintf(file, "[%-9s | PID:%d] %s\n", name, pid, msg_buf);
+    fprintf(file, "[%s] [%-9s | PID:%d] %s\n", time_str, name, pid, msg_buf);
 
     if (fclose(file) != 0) {
         log_sys_warning("Blad fclose() podczas zapisu logu");
