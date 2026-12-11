@@ -16,6 +16,7 @@ typedef struct {
     int belt_max_M;      // Maksymalny udźwig taśmy M 
     int truck_cap_L;     // Ładowność pojedynczej ciężarówki L 
     int trucks_count_N;  // Łączna liczba ciężarówek N 
+    int time_scale;      // Mnożnik prędkości symulacji 1 - normalny, >1 - szybszy
 
     // Stan magazynu
     int p1;
@@ -50,5 +51,12 @@ typedef struct {
     int sem_id;
     SharedState *state;
 } IPCContext;
+
+// pamiec dzielona
+size_t calculate_shm_size(int belt_cap_K);
+IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale);
+IPCContext ipc_attach(void);
+void ipc_detach(IPCContext *ctx);
+void ipc_destroy(IPCContext *ctx);
 
 #endif
