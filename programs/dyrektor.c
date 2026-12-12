@@ -21,13 +21,17 @@ int main(int argc, char *argv[]) {
 
     IPCContext ctx = ipc_create(P, 5, 35, 10, 3, 1);
 
-    log_event(ROLE_DYREKTOR, "Utworzono pamiec dzielona (shm_id=%d): P=%d, K=%d, M=%d, L=%d, N=%d",
-              ctx.shm_id, ctx.state->warehouse_cap_P, ctx.state->belt_cap_K,
+    log_event(ROLE_DYREKTOR, "Utworzono pamiec dzielona (shm_id=%d, sem_id=%d): P=%d, K=%d, M=%d, L=%d, N=%d",
+              ctx.shm_id, ctx.sem_id, ctx.state->warehouse_cap_P, ctx.state->belt_cap_K,
               ctx.state->belt_max_M, ctx.state->truck_cap_L, ctx.state->trucks_count_N);
 
-    //sleep(15);
+    sem_wait_op(ctx.sem_id, SEM_WAREHOUSE, 0);
+    ctx.state->p1 += 1;
+    sem_signal_op(ctx.sem_id, SEM_WAREHOUSE, 0);
+
+    sleep(15);
 
     ipc_destroy(&ctx);
-    log_event(ROLE_DYREKTOR, "Pamiec dzielona zostala poprawnie usunieta.");
+    log_event(ROLE_DYREKTOR, "Pamiec dzielona i semafory zostaly usuniete");
     return 0;
 }

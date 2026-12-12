@@ -6,7 +6,14 @@
 
 #define WAREHOUSE_STATE_FILE "stan_magazynu.txt" // do polecenie_3 dyrektora 
 
-// tu jakies enum z semaforami
+enum {
+    SEM_WAREHOUSE = 0,  // magazyn | stanowiska i dostawca  // aby jednoczesnie jeden proces zmienial stan magazynu
+    SEM_BELT = 1,       // stanowiska | tasma   // aby dwoch pracownikow nie polozylo naraz na tasme w to samo miejsce
+    SEM_RAMP_FREE = 2,  // czy jest miejsce zaparkowac ciezarowką do odbioru    // aby ciezarowki nie zaparkowaly naraz
+    SEM_BELT_ITEMS = 3, // ile gotowych produktow jest na tasmie    // aby ciezarowka nie brala jak nic nie ma 
+    SEM_BELT_SLOTS = 4, // ile jest wolnych miejsc na tasmie - maks K   // aby nie probowali klasc jak jest pelna tasma
+    SEM_COUNT = 5       // ilosc semaforow
+};
 
 // Główna struktura umieszczana w pamięci dzielonej
 typedef struct {
@@ -53,10 +60,18 @@ typedef struct {
 } IPCContext;
 
 // pamiec dzielona
+
 size_t calculate_shm_size(int belt_cap_K);
 IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale);
 IPCContext ipc_attach(void);
 void ipc_detach(IPCContext *ctx);
 void ipc_destroy(IPCContext *ctx);
+
+// semafory
+
+void sem_init_val(int sem_id, int sem_num, int val);
+int sem_wait_op(int sem_id, int sem_num, int flags);
+int sem_signal_op(int sem_id, int sem_num, int flags);
+int sem_get_val(int sem_id, int sem_num);
 
 #endif

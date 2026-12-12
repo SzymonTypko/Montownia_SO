@@ -6,9 +6,62 @@
 #include <sys/ipc.h>
 #include <sys/shm.h>
 #include <sys/sem.h>
+#include <errno.h>
 
 size_t calculate_shm_size(int belt_cap_K) {
     return sizeof(SharedState) + (size_t)belt_cap_K * sizeof(int);
+}
+
+void sem_init_val(int sem_id, int sem_num, int val) {
+    if (semctl(sem_id, sem_num, SETVAL, val) == -1) {
+        fatal_error("Blad semctl(SETVAL)");
+    }
+}
+
+// -1
+int sem_wait_op(int sem_id, int sem_num, int flags) {
+    struct sembuf op;
+    op.sem_num = sem_num;
+    op.sem_op = -1;
+    op.sem_flg = flags;
+
+    while (semop(sem_id, &op, 1) == -1) {
+        if (errno == EINTR) {
+            continue;
+        }
+        if (errno == EIDRM || errno == EINVAL) {
+            return -1;
+        }
+        fatal_error("Blad semop(wait)");
+    }
+    return 0;
+}
+
+// 1
+int sem_signal_op(int sem_id, int sem_num, int flags) {
+    struct sembuf op;
+    op.sem_num = sem_num;
+    op.sem_op = 1;
+    op.sem_flg = flags;
+
+    while (semop(sem_id, &op, 1) == -1) {
+        if (errno == EINTR) {
+            continue;
+        }
+        if (errno == EIDRM || errno == EINVAL) {
+            return -1;
+        }
+        fatal_error("Blad semop(signal)");
+    }
+    return 0;
+}
+
+int sem_get_val(int sem_id, int sem_num) {
+    int val = semctl(sem_id, sem_num, GETVAL, 0);
+    if (val == -1) {
+        log_sys_warning("Blad semctl(GETVAL)");
+    }
+    return val;
 }
 
 IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
@@ -46,6 +99,24 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     ctx.state->s1_active = 1;
     ctx.state->s2_active = 1;
 
+    key_t sem_key = ftok(".", 'S');
+    if (sem_key == -1) {
+        ipc_destroy(&ctx);
+        fatal_error("Blad ftok() dla semaforow");
+    }
+
+    ctx.sem_id = semget(sem_key, SEM_COUNT, IPC_CREAT | IPC_EXCL | 0600);
+    if (ctx.sem_id == -1) {
+        ipc_destroy(&ctx);
+        fatal_error("Blad semget()");
+    }
+
+    sem_init_val(ctx.sem_id, SEM_WAREHOUSE, 1);  // odrazu mozna zapisywac
+    sem_init_val(ctx.sem_id, SEM_BELT, 1);       // mozna klasc
+    sem_init_val(ctx.sem_id, SEM_RAMP_FREE, 1);  // mozna parkowac
+    sem_init_val(ctx.sem_id, SEM_BELT_ITEMS, 0); // nie ma nic na tasmie
+    sem_init_val(ctx.sem_id, SEM_BELT_SLOTS, K); // jest K wolnych miejsc
+
     return ctx;
 }
 
@@ -68,6 +139,18 @@ IPCContext ipc_attach(void) {
     ctx.state = (SharedState *)shmat(ctx.shm_id, NULL, 0);
     if (ctx.state == (void *)-1) {
         fatal_error("Blad shmat() w ipc_attach()");
+    }
+
+    key_t sem_key = ftok(".", 'S');
+    if (sem_key == -1) {
+        ipc_detach(&ctx);
+        fatal_error("Blad ftok() dla semaforow w ipc_attach()");
+    }
+
+    ctx.sem_id = semget(sem_key, SEM_COUNT, 0600);
+    if (ctx.sem_id == -1) {
+        ipc_detach(&ctx);
+        fatal_error("Blad semget() w ipc_attach()");
     }
 
     return ctx;
@@ -96,4 +179,10 @@ void ipc_destroy(IPCContext *ctx) {
         ctx->shm_id = -1;
     }
 
+    if (ctx->sem_id != -1) {
+        if (semctl(ctx->sem_id, 0, IPC_RMID) == -1) {
+            log_sys_warning("Blad semctl(IPC_RMID)");
+        }
+        ctx->sem_id = -1;
+    }
 }
