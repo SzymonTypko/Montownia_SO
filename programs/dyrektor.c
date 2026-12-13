@@ -4,34 +4,121 @@
 #include "logger.h"
 #include "ipc_utils.h"
 #include <unistd.h>
+#include <sys/shm.h>
+#include <errno.h>
+#include <sys/wait.h>
+
+static pid_t spawn_child(const char *program_path, const char *arg) {
+    pid_t pid = fork();
+    if (pid == -1) {
+        fatal_error("Blad fork() w spawn_child()");
+    }
+
+    if (pid == 0) {
+        execl(program_path, program_path, arg, (char *)NULL);
+        fatal_error("Blad execl() podczas uruchamiania programu");
+    }
+
+    return pid;
+}
 
 int main(int argc, char *argv[]) {
-    int P = 50;
+    int P = 50;          // Pojemność magazynu
+    int K = 5;           // Maksymalna liczba sztuk na taśmie
+    int M = 34;          // Maksymalny udźwig taśmy 8K>M 
+    int L = 10;          // Ładowność pojedynczej ciężarówki
+    int N = 3;           // Liczba ciężarówek
+    int time_scale = 1;  // przyspieszenie czasu
+
     if (argc > 1) P = parse_arg(argv[1], "P");
-    printf("Odczytany parametr: %d\n", P);
+    if (argc > 2) K = parse_arg(argv[2], "K");
+    if (argc > 3) M = parse_arg(argv[3], "M");
+    if (argc > 4) L = parse_arg(argv[4], "L");
+    if (argc > 5) N = parse_arg(argv[5], "N");
+    if (argc > 6) time_scale = parse_arg(argv[6], "time_scale");
+
+    if (P < 9) { // bo 1+2+3+3
+        fprintf(stderr, "Pojemnosc magazynu P (%d) musi wynosic co najmniej 9\n", P);
+        return 1;
+    }
+    if (K < 1) { // pusta tasma nie ma sensu
+        fprintf(stderr, "Pojemnosc tasmy K (%d) musi byc >= 1\n", K);
+        return 1;
+    }
+    if (M < MASS_S2) { // musza byc 2 rozne produkty 
+        fprintf(stderr, "Udzwig tasmy M (%d) musi byc >= %d\n", M, MASS_S2);
+        return 1;
+    }
+    if (8 * K <= M) { // z wytycznych
+        fprintf(stderr, "Musi zachodzic warunek 8K > M (8*%d <= %d)\n", K, M);
+        return 1;
+    }
+    if (L < 1) { // bez sensu zatka sie tasma
+        fprintf(stderr, "Ladownosc ciezarowki L (%d) musi byc >= 1\n", L);
+        return 1;
+    }
+    if (N < 1) { // bez sensu zatka sie tasma
+        fprintf(stderr, "Liczba ciezarowek N (%d) musi byc >= 1\n", N);
+        return 1;
+    }
+    if (time_scale < 1) {
+        fprintf(stderr, "Skala czasu time_scale (%d) musi byc >= 1\n", time_scale);
+        return 1;
+    }
 
     long max_procs = get_max_user_processes();
-    printf("Limit procesow dla uzytkownika na serwerze: %ld\n", max_procs);
+    long required_procs = 7 + (long)N; // 1 dyrektor + 4 dostawcy + 2 pracownicy + N kierowcow
+    if (required_procs > max_procs - 50) { // 50 to bezpieczny zapas
+        fprintf(stderr, "Liczba procesow (%ld) przekracza bezpieczny limit uzytkownika (%ld).\n", required_procs, max_procs);
+        return 1;
+    }
 
     logger_init();
-    log_event(ROLE_DYREKTOR, "Test koloru dla dyrektora (test parametru %d)", MASS_S1);
-    log_event(ROLE_DOSTAWCA, "Test koloru dla dostawcy");
-    log_event(ROLE_PRACOWNIK, "Test koloru dla pracownika");
-    log_event(ROLE_KIEROWCA, "Test koloru dla kierowcy");
 
-    IPCContext ctx = ipc_create(P, 5, 35, 10, 3, 1);
+    IPCContext ctx = ipc_create(P, K, M, L, N, time_scale);
 
-    log_event(ROLE_DYREKTOR, "Utworzono pamiec dzielona (shm_id=%d, sem_id=%d): P=%d, K=%d, M=%d, L=%d, N=%d",
-              ctx.shm_id, ctx.sem_id, ctx.state->warehouse_cap_P, ctx.state->belt_cap_K,
-              ctx.state->belt_max_M, ctx.state->truck_cap_L, ctx.state->trucks_count_N);
+    log_event(ROLE_DYREKTOR, "Start symulacji: P=%d, K=%d, M=%d, L=%d, N=%d, time_scale=%d", P, K, M, L, N, time_scale);
 
-    sem_wait_op(ctx.sem_id, SEM_WAREHOUSE, 0);
-    ctx.state->p1 += 1;
-    sem_signal_op(ctx.sem_id, SEM_WAREHOUSE, 0);
+    char arg_buf[16];
 
-    sleep(15);
+    for (int i = 0; i < 4; i++) {
+        snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
+        spawn_child("./bin/dostawca", arg_buf);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
+        spawn_child("./bin/pracownik", arg_buf);
+    }
+
+    for (int i = 0; i < N; i++) {
+        snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
+        spawn_child("./bin/kierowca", arg_buf);
+    }
+
+    sleep(1);
+
+    log_event(ROLE_DYREKTOR, "Uruchomiono wszystkie procesy potomne");
+
+    int total_children = 4 + 2 + N;
+    int finished = 0;
+    while (finished < total_children) {
+        pid_t ended = wait(NULL);
+        if (ended == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            log_sys_warning("Blad wait() w procesie Dyrektora");
+            break;
+        }
+        finished++;
+    }
+
+    log_event(ROLE_DYREKTOR, "Wszystkie procesy potomne zakonczyly prace (%d/%d)", finished, total_children);
 
     ipc_destroy(&ctx);
-    log_event(ROLE_DYREKTOR, "Pamiec dzielona i semafory zostaly usuniete");
+
+    log_event(ROLE_DYREKTOR, "IPC posprzątane");
+
     return 0;
 }

@@ -63,7 +63,7 @@ typedef struct {
 
 size_t calculate_shm_size(int belt_cap_K);
 IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale);
-IPCContext ipc_attach(void);
+IPCContext ipc_attach();
 void ipc_detach(IPCContext *ctx);
 void ipc_destroy(IPCContext *ctx);
 

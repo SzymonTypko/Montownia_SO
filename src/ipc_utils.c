@@ -120,7 +120,7 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     return ctx;
 }
 
-IPCContext ipc_attach(void) {
+IPCContext ipc_attach() {
     IPCContext ctx;
     ctx.shm_id = -1;
     ctx.sem_id = -1;
