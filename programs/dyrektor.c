@@ -4,7 +4,7 @@
 #include "logger.h"
 #include "ipc_utils.h"
 #include <unistd.h>
-#include <sys/shm.h>
+#include <sys/sem.h>
 #include <errno.h>
 #include <sys/wait.h>
 
@@ -99,6 +99,12 @@ int main(int argc, char *argv[]) {
     sleep(1);
 
     log_event(ROLE_DYREKTOR, "Uruchomiono wszystkie procesy potomne");
+
+    sleep(10);
+    log_event(ROLE_DYREKTOR, "Zamykam magazyn");
+    sem_wait_op(ctx.sem_id, SEM_WAREHOUSE, SEM_UNDO);
+    ctx.state->warehouse_open = 0;
+    sem_signal_op(ctx.sem_id, SEM_WAREHOUSE, SEM_UNDO);
 
     int total_children = 4 + 2 + N;
     int finished = 0;

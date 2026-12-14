@@ -8,6 +8,11 @@
 #include <sys/sem.h>
 #include <errno.h>
 
+int randrange(int min, int max) {
+    if (max <= min) return min;
+    return min + rand() % (max - min + 1);
+}
+
 size_t calculate_shm_size(int belt_cap_K) {
     return sizeof(SharedState) + (size_t)belt_cap_K * sizeof(int);
 }

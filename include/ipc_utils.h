@@ -59,6 +59,9 @@ typedef struct {
     SharedState *state;
 } IPCContext;
 
+// losuj liczbe z przedzialu [min,max]
+int randrange(int min, int max);
+
 // pamiec dzielona
 
 size_t calculate_shm_size(int belt_cap_K);
