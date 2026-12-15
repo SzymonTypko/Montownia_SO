@@ -7,10 +7,28 @@
 #include <sys/shm.h>
 #include <sys/sem.h>
 #include <errno.h>
+#include <time.h>
 
-int randrange(int min, int max) {
-    if (max <= min) return min;
-    return min + rand() % (max - min + 1);
+void ms_sleep_range(int time_scale, int min, int max) {
+    if (min <= 0 || max < min) {
+        fprintf(stderr, "Nieprawidlowy przedzial czasu w ms_sleep_range()");
+        return;
+    }
+
+    int ms_delay = min + rand() % (max - min + 1);
+    ms_delay /= time_scale;
+
+    if (ms_delay <= 0 ) ms_delay = 1;
+
+    struct timespec req;
+    req.tv_sec = ms_delay / 1000;
+    req.tv_nsec = (ms_delay % 1000) * 1000000L;
+
+    while (nanosleep(&req, &req) == -1) {
+        if (errno != EINTR) {
+            log_sys_warning("Blad nanosleep()");
+        }
+    }
 }
 
 size_t calculate_shm_size(int belt_cap_K) {
@@ -57,6 +75,24 @@ int sem_signal_op(int sem_id, int sem_num, int flags) {
             return -1;
         }
         fatal_error("Blad semop(signal)");
+    }
+    return 0;
+}
+
+int sem_change_val(int sem_id, int sem_num, int val, int flags) {
+    struct sembuf op;
+    op.sem_num = sem_num;
+    op.sem_op = val;
+    op.sem_flg = flags;
+
+    while (semop(sem_id, &op, 1) == -1) {
+        if (errno == EINTR) {
+            continue;
+        }
+        if (errno == EIDRM || errno == EINVAL) {
+            return -1;
+        }
+        fatal_error("Blad semop(val)");
     }
     return 0;
 }
@@ -116,11 +152,15 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
         fatal_error("Blad semget()");
     }
 
-    sem_init_val(ctx.sem_id, SEM_WAREHOUSE, 1);  // odrazu mozna zapisywac
-    sem_init_val(ctx.sem_id, SEM_BELT, 1);       // mozna klasc
-    sem_init_val(ctx.sem_id, SEM_RAMP_FREE, 1);  // mozna parkowac
-    sem_init_val(ctx.sem_id, SEM_BELT_ITEMS, 0); // nie ma nic na tasmie
-    sem_init_val(ctx.sem_id, SEM_BELT_SLOTS, K); // jest K wolnych miejsc
+    sem_init_val(ctx.sem_id, SEM_WAREHOUSE_FREE, P);    // P wolnych miejsc w magazynie
+    sem_init_val(ctx.sem_id, SEM_P1, 0);                // ilosci poszczególnych części w magazynie
+    sem_init_val(ctx.sem_id, SEM_P2, 0);                // 
+    sem_init_val(ctx.sem_id, SEM_P3, 0);                // 
+    sem_init_val(ctx.sem_id, SEM_P4, 0);                // 
+    sem_init_val(ctx.sem_id, SEM_BELT, 1);              // mozna klasc
+    sem_init_val(ctx.sem_id, SEM_RAMP_FREE, 1);         // mozna parkowac
+    sem_init_val(ctx.sem_id, SEM_BELT_ITEMS, 0);        // nie ma nic na tasmie
+    sem_init_val(ctx.sem_id, SEM_BELT_SLOTS, K);        // jest K wolnych miejsc
 
     return ctx;
 }

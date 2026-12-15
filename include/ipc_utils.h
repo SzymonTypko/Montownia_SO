@@ -7,12 +7,16 @@
 #define WAREHOUSE_STATE_FILE "stan_magazynu.txt" // do polecenie_3 dyrektora 
 
 enum {
-    SEM_WAREHOUSE = 0,  // magazyn | stanowiska i dostawca  // aby jednoczesnie jeden proces zmienial stan magazynu
-    SEM_BELT = 1,       // stanowiska | tasma   // aby dwoch pracownikow nie polozylo naraz na tasme w to samo miejsce
-    SEM_RAMP_FREE = 2,  // czy jest miejsce zaparkowac ciezarowką do odbioru    // aby ciezarowki nie zaparkowaly naraz
-    SEM_BELT_ITEMS = 3, // ile gotowych produktow jest na tasmie    // aby ciezarowka nie brala jak nic nie ma 
-    SEM_BELT_SLOTS = 4, // ile jest wolnych miejsc na tasmie - maks K   // aby nie probowali klasc jak jest pelna tasma
-    SEM_COUNT = 5       // ilosc semaforow
+    SEM_WAREHOUSE_FREE = 0, // robi za licznik dostepnego miejsca w magazynie
+    SEM_P1 = 2,             // robi za licznik czesci p1
+    SEM_P2 = 3,             // robi za licznik czesci p2
+    SEM_P3 = 4,             // robi za licznik czesci p3
+    SEM_P4 = 5,             // robi za licznik czesci p4
+    SEM_BELT = 6,           // stanowiska | tasma   // aby dwoch pracownikow nie polozylo naraz na tasme w to samo miejsce
+    SEM_RAMP_FREE = 7,      // czy jest miejsce zaparkowac ciezarowką do odbioru    // aby ciezarowki nie zaparkowaly naraz
+    SEM_BELT_ITEMS = 8,     // ile gotowych produktow jest na tasmie    // aby ciezarowka nie brala jak nic nie ma 
+    SEM_BELT_SLOTS = 9,     // ile jest wolnych miejsc na tasmie - maks K   // aby nie probowali klasc jak jest pelna tasma
+    SEM_COUNT = 10          // ilosc semaforow
 };
 
 // Główna struktura umieszczana w pamięci dzielonej
@@ -26,11 +30,6 @@ typedef struct {
     int time_scale;      // Mnożnik prędkości symulacji 1 - normalny, >1 - szybszy
 
     // Stan magazynu
-    int p1;
-    int p2;
-    int p3;
-    int p4;
-    int warehouse_used; // Aktualnie zajęte jednostki (p1*1 + p2*2 + p3*3 + p4*3)
     int warehouse_open; // 1 = otwarty, 0 = zamknięty (polecenie_1 / polecenie_3)
 
     // Stan stanowisk montażowych
@@ -59,8 +58,8 @@ typedef struct {
     SharedState *state;
 } IPCContext;
 
-// losuj liczbe z przedzialu [min,max]
-int randrange(int min, int max);
+// uspij na losowy czas z przedzialu [min;max], przeskaluj ten czas przez time_scale
+void ms_sleep_range(int time_scale, int min, int max);
 
 // pamiec dzielona
 
@@ -75,6 +74,7 @@ void ipc_destroy(IPCContext *ctx);
 void sem_init_val(int sem_id, int sem_num, int val);
 int sem_wait_op(int sem_id, int sem_num, int flags);
 int sem_signal_op(int sem_id, int sem_num, int flags);
+int sem_change_val(int sem_id, int sem_num, int val, int flags);
 int sem_get_val(int sem_id, int sem_num);
 
 #endif

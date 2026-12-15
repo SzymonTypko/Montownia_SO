@@ -102,9 +102,8 @@ int main(int argc, char *argv[]) {
 
     sleep(10);
     log_event(ROLE_DYREKTOR, "Zamykam magazyn");
-    sem_wait_op(ctx.sem_id, SEM_WAREHOUSE, SEM_UNDO);
     ctx.state->warehouse_open = 0;
-    sem_signal_op(ctx.sem_id, SEM_WAREHOUSE, SEM_UNDO);
+    sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, 10, 0);
 
     int total_children = 4 + 2 + N;
     int finished = 0;
