@@ -97,6 +97,33 @@ int sem_change_val(int sem_id, int sem_num, int val, int flags) {
     return 0;
 }
 
+int sem_wait_parts(int sem_id, int s1, int s2, int s3) {
+    struct sembuf ops[3];
+
+    ops[0].sem_num = s1;
+    ops[0].sem_op = -1;
+    ops[0].sem_flg = 0;
+
+    ops[1].sem_num = s2;
+    ops[1].sem_op = -1;
+    ops[1].sem_flg = 0;
+
+    ops[2].sem_num = s3;
+    ops[2].sem_op = -1;
+    ops[2].sem_flg = 0;
+
+    while (semop(sem_id, ops, 3) == -1) {
+        if (errno == EINTR) {
+            continue;
+        }
+        if (errno == EIDRM || errno == EINVAL) {
+            return -1;
+        }
+        fatal_error("Blad semop(sem_wait_parts)");
+    }
+    return 0;
+}
+
 int sem_get_val(int sem_id, int sem_num) {
     int val = semctl(sem_id, sem_num, GETVAL, 0);
     if (val == -1) {

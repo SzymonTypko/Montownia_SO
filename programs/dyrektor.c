@@ -103,7 +103,15 @@ int main(int argc, char *argv[]) {
     sleep(10);
     log_event(ROLE_DYREKTOR, "Zamykam magazyn");
     ctx.state->warehouse_open = 0;
+    log_event(ROLE_DYREKTOR, "Zamykam stanowiska");
+    ctx.state->s1_active = 0;
+    ctx.state->s2_active = 0;
     sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, 10, 0);
+    // dodaje kilka czesci wrazie jakby jakis pracownik czekal na nie
+    sem_change_val(ctx.sem_id, SEM_P1, 2, 0);
+    sem_change_val(ctx.sem_id, SEM_P2, 2, 0);
+    sem_change_val(ctx.sem_id, SEM_P3, 2, 0);
+    sem_change_val(ctx.sem_id, SEM_P4, 2, 0);
 
     int total_children = 4 + 2 + N;
     int finished = 0;

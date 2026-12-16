@@ -75,6 +75,7 @@ void sem_init_val(int sem_id, int sem_num, int val);
 int sem_wait_op(int sem_id, int sem_num, int flags);
 int sem_signal_op(int sem_id, int sem_num, int flags);
 int sem_change_val(int sem_id, int sem_num, int val, int flags);
+int sem_wait_parts(int sem_id, int s1, int s2, int s3);
 int sem_get_val(int sem_id, int sem_num);
 
 #endif

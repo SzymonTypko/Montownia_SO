@@ -23,7 +23,7 @@ int main(int argc, char *argv[]) {
     if (argc > 1) type = parse_arg(argv[1], "typ dostawcy");
     int part_size = type;
     int part_sem = get_part_sem(type);
-    if (part_size == -1 || part_sem == -1) {
+    if (part_size < 1 || part_size > 4 || part_sem == -1) {
         fprintf(stderr, "Nieznany typ podzespolu: %d\n", type);
         return 1;
     }
@@ -37,7 +37,7 @@ int main(int argc, char *argv[]) {
     log_event(ROLE_DOSTAWCA, "Dostawca P%d zaczyna pracować", type);
 
     while (1) {
-        ms_sleep_range(ctx.state->time_scale, 1400, 2000);
+        ms_sleep_range(ctx.state->time_scale, 3000, 5000);
 
         // odejmij od SEM_WAREHOUSE_FREE rozmiar czesci, jak sie nie da to czekaj
         if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, -part_size, 0) == -1) {
