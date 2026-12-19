@@ -6,14 +6,12 @@
 #include <time.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/sem.h>
+
 
 int is_active(const SharedState *state, int type) {
-    if (type == 1) {
-        return state->s1_active;
-    }
-    if (type == 2) {
-        return state->s2_active;
-    }
+    if (type == 1) return state->s1_active;
+    if (type == 2) return state->s2_active;
     return 0;
 }
 
@@ -63,9 +61,41 @@ int main(int argc, char *argv[]) {
 
         log_event(ROLE_PRACOWNIK, "S%d pobral 3 czesci o masie %d", type, product_mass);
 
-        ms_sleep_range(ctx.state->time_scale, 2000, 5000);
+        ms_sleep_range(ctx.state->time_scale, 3000, 3500);
 
-        log_event(ROLE_PRACOWNIK, "S%d stworzyl produkt o masie %d", type, product_mass);
+        //log_event(ROLE_PRACOWNIK, "S%d stworzyl produkt o masie %d", type, product_mass);
+
+        // czekaj az bedzie miesce i doswolona waga na tasmie
+        if (sem_wait_belt(ctx.sem_id, product_mass) == -1) {
+            break;
+        }
+
+        // znowu - jak czekal za dlugo to moze juz zamkneli
+        if (!is_active(ctx.state, type)) {
+            break;
+        }
+
+        // wez ekskluzywny dostep do tasmy aby ci drugi pracownik nie przeszkadzial
+        if (sem_wait_op(ctx.sem_id, SEM_BELT, SEM_UNDO) == -1) {
+            break;
+        }
+
+        ctx.state->belt_items[ctx.state->belt_tail] = type;
+        ctx.state->belt_tail = (ctx.state->belt_tail + 1) % ctx.state->belt_cap_K;
+        ctx.state->belt_mass += product_mass;
+
+        // oddaj dostep do tasmy
+        sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO);
+
+        // zmien ilosc produktow na tasmie - aby kierowcy sie polapali ze trzeba cos odebrac
+        if (sem_signal_op(ctx.sem_id, SEM_BELT_ITEMS, 0) == -1) {
+            break;
+        }
+
+        log_event(ROLE_PRACOWNIK, "S%d odlozyl produkt o masie %d na tasmie (Tasma: %d/%d | masa: %02d/%d)",
+                  type, product_mass,
+                  sem_get_val(ctx.sem_id, SEM_BELT_ITEMS), ctx.state->belt_cap_K,
+                  ctx.state->belt_max_M - sem_get_val(ctx.sem_id, SEM_BELT_MASS_FREE), ctx.state->belt_max_M);
     }
 
     log_event(ROLE_PRACOWNIK, "Stanowisko S%d zakonczylo prace.", type);

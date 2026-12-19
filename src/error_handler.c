@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <limits.h>
 #include <sys/resource.h>
+#include <unistd.h>
 
 #define ANSI_RESET       "\x1b[0m"
 #define ANSI_CRIT_RED    "\x1b[1;31m"
@@ -15,7 +16,7 @@ void fatal_error(const char *msg) {
     fprintf(stderr, "%s[BLAD KRYTYCZNY] ", ANSI_CRIT_RED);
     perror(msg);
     fprintf(stderr, "%s", ANSI_RESET);
-    exit(EXIT_FAILURE);
+    _exit(EXIT_FAILURE);
 }
 
 void log_sys_warning(const char *msg) {

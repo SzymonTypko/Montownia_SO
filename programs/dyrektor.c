@@ -4,14 +4,13 @@
 #include "logger.h"
 #include "ipc_utils.h"
 #include <unistd.h>
-#include <sys/sem.h>
 #include <errno.h>
 #include <sys/wait.h>
 
 static pid_t spawn_child(const char *program_path, const char *arg) {
     pid_t pid = fork();
     if (pid == -1) {
-        fatal_error("Blad fork() w spawn_child()");
+        log_sys_warning("Blad fork() w spawn_child()");
     }
 
     if (pid == 0) {
@@ -24,10 +23,10 @@ static pid_t spawn_child(const char *program_path, const char *arg) {
 
 int main(int argc, char *argv[]) {
     int P = 50;          // Pojemność magazynu
-    int K = 5;           // Maksymalna liczba sztuk na taśmie
-    int M = 34;          // Maksymalny udźwig taśmy 8K>M 
+    int K = 50;           // Maksymalna liczba sztuk na taśmie
+    int M = 340;          // Maksymalny udźwig taśmy 8K>M 
     int L = 10;          // Ładowność pojedynczej ciężarówki
-    int N = 3;           // Liczba ciężarówek
+    int N = 20;           // Liczba ciężarówek
     int time_scale = 1;  // przyspieszenie czasu
 
     if (argc > 1) P = parse_arg(argv[1], "P");
@@ -80,40 +79,43 @@ int main(int argc, char *argv[]) {
     log_event(ROLE_DYREKTOR, "Start symulacji: P=%d, K=%d, M=%d, L=%d, N=%d, time_scale=%d", P, K, M, L, N, time_scale);
 
     char arg_buf[16];
+    int total_children = 0;
 
     for (int i = 0; i < 4; i++) {
         snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
-        spawn_child("./bin/dostawca", arg_buf);
+        if (spawn_child("./bin/dostawca", arg_buf) > 0) total_children++;
     }
 
     for (int i = 0; i < 2; i++) {
         snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
-        spawn_child("./bin/pracownik", arg_buf);
+        if (spawn_child("./bin/pracownik", arg_buf) > 0) total_children++;
     }
 
     for (int i = 0; i < N; i++) {
         snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
-        spawn_child("./bin/kierowca", arg_buf);
+        if (spawn_child("./bin/kierowca", arg_buf) > 0) total_children++;
+        else break; // jak nie ma miejsca to skoncz probowac
     }
 
     sleep(1);
 
     log_event(ROLE_DYREKTOR, "Uruchomiono wszystkie procesy potomne");
 
-    sleep(10);
+    sleep(40);
     log_event(ROLE_DYREKTOR, "Zamykam magazyn");
     ctx.state->warehouse_open = 0;
     log_event(ROLE_DYREKTOR, "Zamykam stanowiska");
     ctx.state->s1_active = 0;
     ctx.state->s2_active = 0;
+    // zwalniaj czekajace procesy (na czas testowania)
     sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, 10, 0);
-    // dodaje kilka czesci wrazie jakby jakis pracownik czekal na nie
     sem_change_val(ctx.sem_id, SEM_P1, 2, 0);
     sem_change_val(ctx.sem_id, SEM_P2, 2, 0);
     sem_change_val(ctx.sem_id, SEM_P3, 2, 0);
     sem_change_val(ctx.sem_id, SEM_P4, 2, 0);
+    sem_change_val(ctx.sem_id, SEM_BELT_SLOTS, 2, 0);
+    sem_change_val(ctx.sem_id, SEM_BELT_MASS_FREE, 16, 0);
 
-    int total_children = 4 + 2 + N;
     int finished = 0;
     while (finished < total_children) {
         pid_t ended = wait(NULL);

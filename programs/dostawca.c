@@ -37,7 +37,7 @@ int main(int argc, char *argv[]) {
     log_event(ROLE_DOSTAWCA, "Dostawca P%d zaczyna pracować", type);
 
     while (1) {
-        ms_sleep_range(ctx.state->time_scale, 3000, 5000);
+        ms_sleep_range(ctx.state->time_scale, 6000, 8000);
 
         // odejmij od SEM_WAREHOUSE_FREE rozmiar czesci, jak sie nie da to czekaj
         if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, -part_size, 0) == -1) {
@@ -56,7 +56,7 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        log_event(ROLE_DOSTAWCA, "Dostarczono P%d (zajete: %d/%d)", type, ctx.state->warehouse_cap_P - sem_get_val(ctx.sem_id, SEM_WAREHOUSE_FREE), ctx.state->warehouse_cap_P);  
+        log_event(ROLE_DOSTAWCA, "Dostarczono P%d (zajete: %02d/%d)", type, ctx.state->warehouse_cap_P - sem_get_val(ctx.sem_id, SEM_WAREHOUSE_FREE), ctx.state->warehouse_cap_P);  
     }
 
     log_event(ROLE_DOSTAWCA, "Dostawca P%d zakonczyl prace", type);

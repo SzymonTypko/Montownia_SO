@@ -97,6 +97,7 @@ int sem_change_val(int sem_id, int sem_num, int val, int flags) {
     return 0;
 }
 
+// czeka az 3 podane czesci beda dostepne jednoczesnie
 int sem_wait_parts(int sem_id, int s1, int s2, int s3) {
     struct sembuf ops[3];
 
@@ -120,6 +121,30 @@ int sem_wait_parts(int sem_id, int s1, int s2, int s3) {
             return -1;
         }
         fatal_error("Blad semop(sem_wait_parts)");
+    }
+    return 0;
+}
+
+// jednoczesnie czeka az bedzie wolne miejsce jak i możliwosc polozenia ciezaru na tasmie
+int sem_wait_belt(int sem_id, int mass) {
+    struct sembuf ops[2];
+
+    ops[0].sem_num = SEM_BELT_SLOTS;
+    ops[0].sem_op = -1;
+    ops[0].sem_flg = 0;
+
+    ops[1].sem_num = SEM_BELT_MASS_FREE;
+    ops[1].sem_op = -mass;
+    ops[1].sem_flg = 0;
+
+    while (semop(sem_id, ops, 2) == -1) {
+        if (errno == EINTR) {
+            continue;
+        }
+        if (errno == EIDRM || errno == EINVAL) {
+            return -1;
+        }
+        fatal_error("Blad semop(sem_wait_belt)");
     }
     return 0;
 }
@@ -188,6 +213,7 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     sem_init_val(ctx.sem_id, SEM_RAMP_FREE, 1);         // mozna parkowac
     sem_init_val(ctx.sem_id, SEM_BELT_ITEMS, 0);        // nie ma nic na tasmie
     sem_init_val(ctx.sem_id, SEM_BELT_SLOTS, K);        // jest K wolnych miejsc
+    sem_init_val(ctx.sem_id, SEM_BELT_MASS_FREE, M);    // jest M wolnych jednostek masy
 
     return ctx;
 }

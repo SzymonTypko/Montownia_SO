@@ -16,7 +16,8 @@ enum {
     SEM_RAMP_FREE = 7,      // czy jest miejsce zaparkowac ciezarowką do odbioru    // aby ciezarowki nie zaparkowaly naraz
     SEM_BELT_ITEMS = 8,     // ile gotowych produktow jest na tasmie    // aby ciezarowka nie brala jak nic nie ma 
     SEM_BELT_SLOTS = 9,     // ile jest wolnych miejsc na tasmie - maks K   // aby nie probowali klasc jak jest pelna tasma
-    SEM_COUNT = 10          // ilosc semaforow
+    SEM_BELT_MASS_FREE = 10,// ile masy mozna polozyc na tasmie maks M  // aby nie probowali klasc jak tasma jest przeladowana
+    SEM_COUNT = 11          // ilosc semaforow
 };
 
 // Główna struktura umieszczana w pamięci dzielonej
@@ -46,7 +47,6 @@ typedef struct {
     // Stan taśmy (ring)
     int belt_head;      // Indeks najstarszego produktu (do zdjęcia przez ciężarówkę)
     int belt_tail;      // Indeks pierwszego wolnego miejsca (do położenia przez pracownika)
-    int belt_count;     // Aktualna liczba produktów na taśmie
     int belt_mass;      // Aktualna masa produktów na taśmie
     int belt_items[];   // Tablica elastyczna o rozmiarze K: 1 = wyrób S1, 2 = wyrób S2
 } SharedState;
@@ -76,6 +76,7 @@ int sem_wait_op(int sem_id, int sem_num, int flags);
 int sem_signal_op(int sem_id, int sem_num, int flags);
 int sem_change_val(int sem_id, int sem_num, int val, int flags);
 int sem_wait_parts(int sem_id, int s1, int s2, int s3);
+int sem_wait_belt(int sem_id, int mass);
 int sem_get_val(int sem_id, int sem_num);
 
 #endif
