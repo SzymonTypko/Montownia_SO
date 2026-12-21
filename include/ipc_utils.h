@@ -36,18 +36,16 @@ typedef struct {
     // Stan stanowisk montażowych
     int s1_active;       // 1 = pracuje, 0 = zatrzymane (polecenie_2 / polecenie_5)
     int s2_active;
-    long total_produced; // ile wyprodukowano aby nie zostało nic nierozwiezionego po zatrzymaniu produkcji
 
     // Stan ciężarówek
     pid_t current_truck_pid; // PID ciężarówki stojącej przy taśmie
-    int current_truck_load;  // Aktualna liczba wyrobów na ciężarówce tasmie
     int force_depart;        // 1 = wymuszony odjazd niepełnej ciężarówki (polecenie_4)
-    long total_delivered;    // ile rozwiozły ciężarówki aby nie zostało nic nierozwiezionego po zatrzymaniu produkcji
 
     // Stan taśmy (ring)
     int belt_head;      // Indeks najstarszego produktu (do zdjęcia przez ciężarówkę)
     int belt_tail;      // Indeks pierwszego wolnego miejsca (do położenia przez pracownika)
     int belt_mass;      // Aktualna masa produktów na taśmie
+    int belt_count;     // Aktualna ilosc produktów na taśmie
     int belt_items[];   // Tablica elastyczna o rozmiarze K: 1 = wyrób S1, 2 = wyrób S2
 } SharedState;
 

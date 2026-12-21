@@ -8,6 +8,7 @@ BIN_DIR = bin
 
 COMMON_SRCS = $(SRC_DIR)/error_handler.c $(SRC_DIR)/logger.c $(SRC_DIR)/ipc_utils.c
 COMMON_OBJS = $(COMMON_SRCS:.c=.o)
+HEADERS = $(wildcard include/*.h)
 
 TARGETS = $(BIN_DIR)/dyrektor \
           $(BIN_DIR)/dostawca \
@@ -21,19 +22,19 @@ all: dirs $(TARGETS)
 dirs:
 	mkdir -p $(BIN_DIR)
 
-$(BIN_DIR)/dyrektor: $(PROG_DIR)/dyrektor.c $(COMMON_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+$(BIN_DIR)/dyrektor: $(PROG_DIR)/dyrektor.c $(COMMON_OBJS) $(HEADERS)
+	$(CC) $(CFLAGS) $(filter %.c %.o,$^) -o $@ $(LDFLAGS)
 
-$(BIN_DIR)/dostawca: $(PROG_DIR)/dostawca.c $(COMMON_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+$(BIN_DIR)/dostawca: $(PROG_DIR)/dostawca.c $(COMMON_OBJS) $(HEADERS)
+	$(CC) $(CFLAGS) $(filter %.c %.o,$^) -o $@ $(LDFLAGS)
 
-$(BIN_DIR)/pracownik: $(PROG_DIR)/pracownik.c $(COMMON_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+$(BIN_DIR)/pracownik: $(PROG_DIR)/pracownik.c $(COMMON_OBJS) $(HEADERS)
+	$(CC) $(CFLAGS) $(filter %.c %.o,$^) -o $@ $(LDFLAGS)
 
-$(BIN_DIR)/kierowca: $(PROG_DIR)/kierowca.c $(COMMON_OBJS)
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+$(BIN_DIR)/kierowca: $(PROG_DIR)/kierowca.c $(COMMON_OBJS) $(HEADERS)
+	$(CC) $(CFLAGS) $(filter %.c %.o,$^) -o $@ $(LDFLAGS)
 
-%.o: %.c
+%.o: %.c $(HEADERS)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:

@@ -83,6 +83,7 @@ int main(int argc, char *argv[]) {
         ctx.state->belt_items[ctx.state->belt_tail] = type;
         ctx.state->belt_tail = (ctx.state->belt_tail + 1) % ctx.state->belt_cap_K;
         ctx.state->belt_mass += product_mass;
+        ctx.state->belt_count++;
 
         // oddaj dostep do tasmy
         sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO);
@@ -94,8 +95,8 @@ int main(int argc, char *argv[]) {
 
         log_event(ROLE_PRACOWNIK, "S%d odlozyl produkt o masie %d na tasmie (Tasma: %d/%d | masa: %02d/%d)",
                   type, product_mass,
-                  sem_get_val(ctx.sem_id, SEM_BELT_ITEMS), ctx.state->belt_cap_K,
-                  ctx.state->belt_max_M - sem_get_val(ctx.sem_id, SEM_BELT_MASS_FREE), ctx.state->belt_max_M);
+                  ctx.state->belt_count, ctx.state->belt_cap_K,
+                  ctx.state->belt_mass, ctx.state->belt_max_M);
     }
 
     log_event(ROLE_PRACOWNIK, "Stanowisko S%d zakonczylo prace.", type);

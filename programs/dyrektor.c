@@ -23,10 +23,10 @@ static pid_t spawn_child(const char *program_path, const char *arg) {
 
 int main(int argc, char *argv[]) {
     int P = 50;          // Pojemność magazynu
-    int K = 50;           // Maksymalna liczba sztuk na taśmie
-    int M = 340;          // Maksymalny udźwig taśmy 8K>M 
-    int L = 10;          // Ładowność pojedynczej ciężarówki
-    int N = 20;           // Liczba ciężarówek
+    int K = 4;           // Maksymalna liczba sztuk na taśmie
+    int M = 30;          // Maksymalny udźwig taśmy 8K>M 
+    int L = 25;          // Ładowność pojedynczej ciężarówki
+    int N = 5;           // Liczba ciężarówek
     int time_scale = 1;  // przyspieszenie czasu
 
     if (argc > 1) P = parse_arg(argv[1], "P");
@@ -52,8 +52,8 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "Musi zachodzic warunek 8K > M (8*%d <= %d)\n", K, M);
         return 1;
     }
-    if (L < 1) { // bez sensu zatka sie tasma
-        fprintf(stderr, "Ladownosc ciezarowki L (%d) musi byc >= 1\n", L);
+    if (L < MASS_S2) { // bez sensu zatka sie tasma
+        fprintf(stderr, "Ladownosc ciezarowki L (%d) musi byc >= 8 (masa produktu drugiego stanowiska)\n", L);
         return 1;
     }
     if (N < 1) { // bez sensu zatka sie tasma
@@ -115,6 +115,7 @@ int main(int argc, char *argv[]) {
     sem_change_val(ctx.sem_id, SEM_P4, 2, 0);
     sem_change_val(ctx.sem_id, SEM_BELT_SLOTS, 2, 0);
     sem_change_val(ctx.sem_id, SEM_BELT_MASS_FREE, 16, 0);
+    sem_change_val(ctx.sem_id, SEM_BELT_ITEMS, total_children, 0);
 
     int finished = 0;
     while (finished < total_children) {
