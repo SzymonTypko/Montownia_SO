@@ -12,7 +12,7 @@ int main(int argc, char *argv[]) {
     int arg = -1;
     if (argc > 1) arg = parse_arg(argv[1], "arg kierowcy");
     if (arg < 1) {
-        fprintf(stderr, "Cos poszlo nie tak z ciezarowka nr. %d\n", arg);
+        log_error("Cos poszlo nie tak z ciezarowka nr. %d\n", arg);
         return 1;
     }
     srand((time(NULL) ^ getpid()));
@@ -84,7 +84,7 @@ int main(int argc, char *argv[]) {
         // odjedz lub koncz robote
         if (current_load > 0) {
             log_event(ROLE_KIEROWCA, "Ciezarowka nr. %d rusza w trase (Ladunek: %d/%d)", arg, current_load, ctx.state->truck_cap_L);
-            ms_sleep_range(ctx.state->time_scale, 1500, 3000);
+            ms_sleep_range(ctx.state->time_scale, TRUCK_TRAVEL_MIN_MS, TRUCK_TRAVEL_MAX_MS);
             current_load = 0;
         } else if (!ctx.state->s1_active && !ctx.state->s2_active) {
             break;

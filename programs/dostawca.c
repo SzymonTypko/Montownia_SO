@@ -24,7 +24,7 @@ int main(int argc, char *argv[]) {
     int part_size = type;
     int part_sem = get_part_sem(type);
     if (part_size < 1 || part_size > 4 || part_sem == -1) {
-        fprintf(stderr, "Nieznany typ podzespolu: %d\n", type);
+        log_error("Nieznany typ podzespolu: %d\n", type);
         return 1;
     }
     if (part_size == 4) {
@@ -34,10 +34,11 @@ int main(int argc, char *argv[]) {
     srand((time(NULL) ^ getpid()));
 
     IPCContext ctx = ipc_attach();
+    ms_sleep_range(ctx.state->time_scale, type*1000, type*1000);
     log_event(ROLE_DOSTAWCA, "Dostawca P%d zaczyna pracować", type);
 
     while (1) {
-        ms_sleep_range(ctx.state->time_scale, 6000, 8000);
+        ms_sleep_range(ctx.state->time_scale, SUPPLIER_DELIVERY_MIN_MS, SUPPLIER_DELIVERY_MAX_MS);
 
         // odejmij od SEM_WAREHOUSE_FREE rozmiar czesci, jak sie nie da to czekaj
         if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, -part_size, 0) == -1) {

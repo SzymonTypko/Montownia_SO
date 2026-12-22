@@ -20,7 +20,7 @@ int main(int argc, char *argv[]) {
     if (argc > 1) type = parse_arg(argv[1], "typ stanowiska");
 
     if (type < 1 || type > 2) {
-        fprintf(stderr, "Nieznany numer stanowiska: %d (oczekiwano 1 dla S1 lub 2 dla S2)\n", type);
+        log_error("Nieznany numer stanowiska: %d (oczekiwano 1 dla S1 lub 2 dla S2)\n", type);
         return 1;
     }
 
@@ -41,6 +41,7 @@ int main(int argc, char *argv[]) {
     srand((time(NULL) ^ getpid()));
 
     IPCContext ctx = ipc_attach();
+    ms_sleep_range(ctx.state->time_scale, type*1000, type*1000);
     log_event(ROLE_PRACOWNIK, "Pracownik S%d gotowy", type);
 
     while (is_active(ctx.state, type)) {
@@ -61,7 +62,7 @@ int main(int argc, char *argv[]) {
 
         log_event(ROLE_PRACOWNIK, "S%d pobral 3 czesci o masie %d", type, product_mass);
 
-        ms_sleep_range(ctx.state->time_scale, 3000, 3500);
+        ms_sleep_range(ctx.state->time_scale, STATION_PRODUCTION_MIN_MS, STATION_PRODUCTION_MAX_MS);
 
         //log_event(ROLE_PRACOWNIK, "S%d stworzyl produkt o masie %d", type, product_mass);
 
@@ -86,7 +87,9 @@ int main(int argc, char *argv[]) {
         ctx.state->belt_count++;
 
         // oddaj dostep do tasmy
-        sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO);
+        if (sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO) == -1) {
+            break;
+        }
 
         // zmien ilosc produktow na tasmie - aby kierowcy sie polapali ze trzeba cos odebrac
         if (sem_signal_op(ctx.sem_id, SEM_BELT_ITEMS, 0) == -1) {

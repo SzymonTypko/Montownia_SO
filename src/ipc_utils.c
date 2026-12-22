@@ -11,7 +11,7 @@
 
 void ms_sleep_range(int time_scale, int min, int max) {
     if (min <= 0 || max < min) {
-        fprintf(stderr, "Nieprawidlowy przedzial czasu w ms_sleep_range()");
+        log_error("Nieprawidlowy przedzial czasu w ms_sleep_range()");
         return;
     }
 
