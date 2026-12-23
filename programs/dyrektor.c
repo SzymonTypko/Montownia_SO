@@ -7,8 +7,84 @@
 #include <errno.h>
 #include <sys/wait.h>
 #include <signal.h>
+#include <string.h>
+#include <stdlib.h>
 
 static volatile sig_atomic_t stop_flag = 0;
+
+static void print_usage(const char *program_name) {
+    printf("Uzycie: %s [P K M L N time_scale]\n", program_name);
+    printf("       %s [--P wartosc] [--K wartosc] [--M wartosc] [--L wartosc] [--N wartosc] [--time-scale wartosc]\n", program_name);
+    printf("       %s --help\n\n", program_name);
+    printf("Parametry:\n");
+    printf("  --P wartosc            Pojemnosc magazynu (domyslnie: 100; minimum: 9)\n");
+    printf("  --K wartosc            Maksymalna liczba produktow na tasmie (domyslnie: 4; minimum: 1)\n");
+    printf("  --M wartosc            Maksymalny udzwig tasmy (domyslnie: 30; minimum: %d; musi byc 8*K > M)\n", MASS_S2);
+    printf("  --L wartosc            Ladownosc ciezarowki (domyslnie: 20; minimum: %d)\n", MASS_S2);
+    printf("  --N wartosc            Liczba ciezarowek (domyslnie: 2; minimum: 1)\n");
+    printf("  --time-scale wartosc   Skala czasu (domyslnie: 1; minimum: 1; ilu-krotnie przyspiesza symulacje)\n");
+    printf("  -h, --help             Wyswietla te pomoc\n\n");
+    printf("Przyklad: %s --P 120 --K 5 --M 35 --L 25 --N 3 --time-scale 10\n", program_name);
+}
+
+static void parse_options(int argc, char *argv[], int *P, int *K, int *M, int *L, int *N, int *time_scale) {
+    if (argc == 1) {
+        return;
+    }
+
+    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
+        print_usage(argv[0]);
+        exit(0);
+    }
+
+    // bez -- / -
+    if (argv[1][0] != '-') {
+        if (argc > 7) {
+            log_error("Za duzo argumentow, uzyj --help\n");
+            exit(1);
+        }
+        if (argc > 1) *P = parse_arg(argv[1], "P");
+        if (argc > 2) *K = parse_arg(argv[2], "K");
+        if (argc > 3) *M = parse_arg(argv[3], "M");
+        if (argc > 4) *L = parse_arg(argv[4], "L");
+        if (argc > 5) *N = parse_arg(argv[5], "N");
+        if (argc > 6) *time_scale = parse_arg(argv[6], "time_scale");
+        return;
+    }
+
+    for (int i = 1; i < argc; i++) {
+        const char *option = argv[i];
+        if (strcmp(option, "--help") == 0 || strcmp(option, "-h") == 0) {
+            print_usage(argv[0]);
+            exit(0);
+        }
+        if (i + 1 >= argc) {
+            log_error("Brak wartosci dla parametru %s uzyj --help\n", option);
+            exit(1);
+        }
+
+        int *target = NULL;
+        const char *param_name = NULL;
+        if (strcmp(option, "--P") == 0) {
+            target = P; param_name = "P";
+        } else if (strcmp(option, "--K") == 0) {
+            target = K; param_name = "K";
+        } else if (strcmp(option, "--M") == 0) {
+            target = M; param_name = "M";
+        } else if (strcmp(option, "--L") == 0) {
+            target = L; param_name = "L";
+        } else if (strcmp(option, "--N") == 0) {
+            target = N; param_name = "N";
+        } else if (strcmp(option, "--time-scale") == 0) {
+            target = time_scale; param_name = "time_scale";
+        } else {
+            log_error("Nieznany parametr: %s uzyj --help\n", option);
+            exit(0);
+        }
+
+        *target = parse_arg(argv[++i], param_name);
+    }
+}
 
 static void handle_shutdown_signal(int sig) {
     (void)sig;
@@ -55,7 +131,9 @@ static void shutdown_factory(IPCContext *ctx, int total_children) {
 static pid_t spawn_child(const char *program_path, const char *arg) {
     pid_t pid = fork();
     if (pid == -1) {
-        log_sys_warning("Blad fork() w spawn_child()");
+        char msg[256];
+        snprintf(msg, sizeof(msg), "Blad fork() w spawn_child() dla %s %s", program_path, arg);
+        log_sys_warning(msg);
     }
 
     if (pid == 0) {
@@ -71,16 +149,11 @@ int main(int argc, char *argv[]) {
     int P = 100;          // Pojemność magazynu
     int K = 4;           // Maksymalna liczba sztuk na taśmie
     int M = 30;          // Maksymalny udźwig taśmy 8K>M 
-    int L = 25;          // Ładowność pojedynczej ciężarówki
-    int N = 5;           // Liczba ciężarówek
-    int time_scale = 100;  // przyspieszenie czasu
+    int L = 20;          // Ładowność pojedynczej ciężarówki
+    int N = 2;           // Liczba ciężarówek
+    int time_scale = 10;  // przyspieszenie czasu
 
-    if (argc > 1) P = parse_arg(argv[1], "P");
-    if (argc > 2) K = parse_arg(argv[2], "K");
-    if (argc > 3) M = parse_arg(argv[3], "M");
-    if (argc > 4) L = parse_arg(argv[4], "L");
-    if (argc > 5) N = parse_arg(argv[5], "N");
-    if (argc > 6) time_scale = parse_arg(argv[6], "time_scale");
+    parse_options(argc, argv, &P, &K, &M, &L, &N, &time_scale);
 
     if (P < 9) { // bo 1+2+3+3
         log_error("Pojemnosc magazynu P (%d) musi wynosic co najmniej 9\n", P);
@@ -114,7 +187,7 @@ int main(int argc, char *argv[]) {
     long max_procs = get_max_user_processes();
     long required_procs = 7 + (long)N; // 1 dyrektor + 4 dostawcy + 2 pracownicy + N kierowcow
     if (required_procs > max_procs - 50) { // 50 to bezpieczny zapas
-        log_error("Liczba procesow (%ld) przekracza bezpieczny limit uzytkownika (%ld).\n", required_procs, max_procs);
+        log_error("Liczba procesow (%ld) przekracza bezpieczny limit uzytkownika (%ld).\n", required_procs, max_procs - 50);
         return 1;
     }
 
