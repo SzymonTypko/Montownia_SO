@@ -21,7 +21,7 @@
 
 // ciezarowki
 
-#define TRUCK_TRAVEL_MIN_MS 20000
-#define TRUCK_TRAVEL_MAX_MS 30000
+#define TRUCK_TRAVEL_MIN_MS 10000
+#define TRUCK_TRAVEL_MAX_MS 20000
 
 #endif 

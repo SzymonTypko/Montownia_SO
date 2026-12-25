@@ -10,8 +10,6 @@
 #include <string.h>
 #include <stdlib.h>
 
-static volatile sig_atomic_t stop_flag = 0;
-
 static void print_usage(const char *program_name) {
     printf("Uzycie: %s [P K M L N time_scale]\n", program_name);
     printf("       %s [--P wartosc] [--K wartosc] [--M wartosc] [--L wartosc] [--N wartosc] [--time-scale wartosc]\n", program_name);
@@ -86,46 +84,74 @@ static void parse_options(int argc, char *argv[], int *P, int *K, int *M, int *L
     }
 }
 
-static void handle_shutdown_signal(int sig) {
-    (void)sig;
-    stop_flag = 1;
+static volatile sig_atomic_t stop_flag = 0;            // SIGINT / SIGTERM
+static volatile sig_atomic_t polecenie_1_flag = 0;     // SIGUSR1 (10)
+static volatile sig_atomic_t polecenie_2_flag = 0;     // SIGUSR2 (12)
+static volatile sig_atomic_t polecenie_3_flag = 0;     // SIGRTMIN (34)
+
+static void handle_signal(int sig) {
+    if (sig == SIGINT || sig == SIGTERM) {
+        stop_flag = 1;
+    } else if (sig == SIGUSR1) {
+        polecenie_1_flag = 1;
+    } else if (sig == SIGUSR2) {
+        polecenie_2_flag = 1;
+    } else if (sig == SIGRTMIN) {
+        polecenie_3_flag = 1;
+    }
 }
 
 static void setup_signals(void) {
     struct sigaction sa;
-    sa.sa_handler = handle_shutdown_signal;
+    sa.sa_handler = handle_signal;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
 
-    if (sigaction(SIGINT, &sa, NULL) == -1) {
-        fatal_error("Blad sigaction(SIGINT)");
-    }
-    if (sigaction(SIGTERM, &sa, NULL) == -1) {
-        fatal_error("Blad sigaction(SIGTERM)");
-    }
+    if (sigaction(SIGINT, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGINT)");
+    if (sigaction(SIGTERM, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGTERM)");
+    if (sigaction(SIGUSR1, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGUSR1)");
+    if (sigaction(SIGUSR2, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGUSR2)");
+    if (sigaction(SIGRTMIN, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN)");
 }
 
-// zamknij wszystko, obudz procesy
-static void shutdown_factory(IPCContext *ctx, int total_children) {
+// zamyka magazyn i budzi kierowcow ktorzy ewentualnie tam sa lub przyjada
+static void close_warehouse(IPCContext *ctx) {
+    if (!ctx->state->warehouse_open) return;
     ctx->state->warehouse_open = 0;
-    ctx->state->s1_active = 0;
-    ctx->state->s2_active = 0;
-
-    // obudz dostawcow czekajacych az sie zwolni miejsce w magazynie
     sem_change_val(ctx->sem_id, SEM_WAREHOUSE_FREE, 12, 0);
+}
 
-    // obudz pracownikow czekajacych na czesci
+// zamyka dane stanowisko i budzi pracownika jak czeka na tasmie lub na czesciach
+static void close_station(IPCContext *ctx, int station) {
+    if (station == 1) {
+        if (!ctx->state->s1_active) return;
+        ctx->state->s1_active = 0;
+    } else if (station == 2) {
+        if (!ctx->state->s2_active) return;
+        ctx->state->s2_active = 0;
+    } else {
+        return;
+    }
+
     sem_change_val(ctx->sem_id, SEM_P1, 2, 0);
     sem_change_val(ctx->sem_id, SEM_P2, 2, 0);
     sem_change_val(ctx->sem_id, SEM_P3, 2, 0);
     sem_change_val(ctx->sem_id, SEM_P4, 2, 0);
-
-    // obudz pracownikow przy pelnej tasmie
     sem_change_val(ctx->sem_id, SEM_BELT_SLOTS, 2, 0);
     sem_change_val(ctx->sem_id, SEM_BELT_MASS_FREE, 16, 0);
+}
 
-    // obudz kierowcow przy pustej tasmie
+// budzi kierowncow na tasmie
+static void wake_drivers(IPCContext *ctx, int total_children) {
     sem_change_val(ctx->sem_id, SEM_BELT_ITEMS, total_children, 0);
+}
+
+// zamyka absolutnie wszystko - polecenie_3 / CTRL + C
+static void shutdown_factory(IPCContext *ctx, int total_children) {
+    close_warehouse(ctx);
+    close_station(ctx, 1);
+    close_station(ctx, 2);
+    wake_drivers(ctx, total_children);
 }
 
 static pid_t spawn_child(const char *program_path, const char *arg) {
@@ -194,7 +220,11 @@ int main(int argc, char *argv[]) {
     logger_init();
 
     IPCContext ctx = ipc_create(P, K, M, L, N, time_scale);
-
+    
+    log_event(ROLE_DYREKTOR, "Dyrektor uruchomiony (PID: %d) Dostepne sygnaly:", getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_1 (zamknij magazyn)", SIGUSR1, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_2 (zamknij montownie)", SIGUSR2, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_3 (zamknij wszystko)", SIGRTMIN, getpid());
     log_event(ROLE_DYREKTOR, "Start symulacji: P=%d, K=%d, M=%d, L=%d, N=%d, time_scale=%d", P, K, M, L, N, time_scale);
 
     char arg_buf[16];
@@ -224,6 +254,27 @@ int main(int argc, char *argv[]) {
 
     while (!stop_flag) {
         pause(); // czekaj na sygnal
+
+        if (polecenie_1_flag) {
+            polecenie_1_flag = 0;
+            log_event(ROLE_DYREKTOR, ">>> polecenie_1 (SIGUSR1): Zamykam magazyn");
+            close_warehouse(&ctx);
+        }
+
+        if (polecenie_2_flag) {
+            polecenie_2_flag = 0;
+            log_event(ROLE_DYREKTOR, ">>> polecenie_2 (SIGUSR2): Zamykam montownie (S1 i S2)");
+            close_station(&ctx, 1);
+            close_station(&ctx, 2);
+            wake_drivers(&ctx, total_children);
+        }
+
+        if (polecenie_3_flag) {
+            polecenie_3_flag = 0;
+            log_event(ROLE_DYREKTOR, ">>> polecenie_3 (SIGRTMIN): Zamykam magazyn i montownie jednoczesnie...");
+            shutdown_factory(&ctx, total_children);
+            break;
+        }
     }
 
     log_event(ROLE_DYREKTOR, "Koncze symulacje\nStan magazynu:\nP1: %d\nP2: %d\nP3: %d\nP4: %d\n",
