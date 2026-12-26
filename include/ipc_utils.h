@@ -2,9 +2,6 @@
 #define IPC_UTILS_H
 
 #include <sys/types.h>
-#include <stdbool.h>
-
-#define WAREHOUSE_STATE_FILE "stan_magazynu.txt" // do polecenie_3 dyrektora 
 
 enum {
     SEM_WAREHOUSE_FREE = 0, // robi za licznik dostepnego miejsca w magazynie

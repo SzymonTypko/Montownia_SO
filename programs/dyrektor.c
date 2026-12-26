@@ -171,6 +171,56 @@ static pid_t spawn_child(const char *program_path, const char *arg) {
     return pid;
 }
 
+// zapisuje stan magazynu do pliku
+static void save_warehouse_state(IPCContext *ctx) {
+    int p1 = sem_get_val(ctx->sem_id, SEM_P1);
+    int p2 = sem_get_val(ctx->sem_id, SEM_P2);
+    int p3 = sem_get_val(ctx->sem_id, SEM_P3);
+    int p4 = sem_get_val(ctx->sem_id, SEM_P4);
+
+    FILE *f = fopen(WAREHOUSE_STATE_FILE, "w");
+    if (f == NULL) {
+        log_sys_warning("Nie udalo sie otworzyc pliku do zapisu stanu magazynu");
+        return;
+    }
+
+    fprintf(f, "%d %d %d %d\n", p1, p2, p3, p4);
+    fclose(f);
+
+    log_event(ROLE_DYREKTOR, "Zapisano stan magazynu P1=%d P2=%d P3=%d P4=%d", p1, p2, p3, p4);
+}
+
+// odtwarza stan magazynu z pliku
+static void load_warehouse_state(IPCContext *ctx) {
+    FILE *f = fopen(WAREHOUSE_STATE_FILE, "r");
+    if (f == NULL) {
+        return;
+    }
+
+    int p1 = 0, p2 = 0, p3 = 0, p4 = 0;
+    if (fscanf(f, "%d %d %d %d", &p1, &p2, &p3, &p4) != 4) {
+        log_error("Nieprawidlowy format pliku %s, zaczynam z pustym magazynem", WAREHOUSE_STATE_FILE);
+        fclose(f);
+        return;
+    }
+    fclose(f);
+
+    int P = ctx->state->warehouse_cap_P;
+    int used = p1 * SIZE_P1 + p2 * SIZE_P2 + p3 * SIZE_P3 + p4 * SIZE_P4;
+    if (used > P) {
+        log_error("Stan w pliku %s (%d) przekracza pojemnosc P=%d, zaczynam z pustym magazynem", WAREHOUSE_STATE_FILE, used, P);
+        return;
+    }
+
+    sem_init_val(ctx->sem_id, SEM_P1, p1);
+    sem_init_val(ctx->sem_id, SEM_P2, p2);
+    sem_init_val(ctx->sem_id, SEM_P3, p3);
+    sem_init_val(ctx->sem_id, SEM_P4, p4);
+    sem_init_val(ctx->sem_id, SEM_WAREHOUSE_FREE, P - used);
+
+    log_event(ROLE_DYREKTOR, "Odtworzono stan magazynu P1=%d P2=%d P3=%d P4=%d (zajete: %d/%d)", p1, p2, p3, p4, used, P);
+}
+
 int main(int argc, char *argv[]) {
     int P = 100;          // Pojemność magazynu
     int K = 4;           // Maksymalna liczba sztuk na taśmie
@@ -220,6 +270,8 @@ int main(int argc, char *argv[]) {
     logger_init();
 
     IPCContext ctx = ipc_create(P, K, M, L, N, time_scale);
+    
+    load_warehouse_state(&ctx);
     
     log_event(ROLE_DYREKTOR, "Dyrektor uruchomiony (PID: %d) Dostepne sygnaly:", getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_1 (zamknij magazyn)", SIGUSR1, getpid());
@@ -271,15 +323,14 @@ int main(int argc, char *argv[]) {
 
         if (polecenie_3_flag) {
             polecenie_3_flag = 0;
-            log_event(ROLE_DYREKTOR, ">>> polecenie_3 (SIGRTMIN): Zamykam magazyn i montownie jednoczesnie...");
+            log_event(ROLE_DYREKTOR, ">>> polecenie_3 (SIGRTMIN): Zamykam magazyn i montownie jednoczesnie, zapisuje stan magazynu do pliku");
+            save_warehouse_state(&ctx);
             shutdown_factory(&ctx, total_children);
             break;
         }
     }
 
-    log_event(ROLE_DYREKTOR, "Koncze symulacje\nStan magazynu:\nP1: %d\nP2: %d\nP3: %d\nP4: %d\n",
-        sem_get_val(ctx.sem_id, SEM_P1),sem_get_val(ctx.sem_id, SEM_P2),sem_get_val(ctx.sem_id, SEM_P3),sem_get_val(ctx.sem_id, SEM_P4)
-    );
+    log_event(ROLE_DYREKTOR, "Koncze symulacje");
     
     shutdown_factory(&ctx, total_children);
 

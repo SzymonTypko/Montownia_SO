@@ -24,4 +24,6 @@
 #define TRUCK_TRAVEL_MIN_MS 10000
 #define TRUCK_TRAVEL_MAX_MS 20000
 
+#define WAREHOUSE_STATE_FILE "magazyn_stan.txt"
+
 #endif 
