@@ -88,6 +88,9 @@ static volatile sig_atomic_t stop_flag = 0;            // SIGINT / SIGTERM
 static volatile sig_atomic_t polecenie_1_flag = 0;     // SIGUSR1 (10)
 static volatile sig_atomic_t polecenie_2_flag = 0;     // SIGUSR2 (12)
 static volatile sig_atomic_t polecenie_3_flag = 0;     // SIGRTMIN (34)
+static volatile sig_atomic_t polecenie_4_flag = 0;     // SIGRTMIN+1 (35)
+static volatile sig_atomic_t polecenie_5_S1_flag = 0;  // SIGRTMIN+2 (36)
+static volatile sig_atomic_t polecenie_5_S2_flag = 0;  // SIGRTMIN+3 (37)
 
 static void handle_signal(int sig) {
     if (sig == SIGINT || sig == SIGTERM) {
@@ -98,7 +101,14 @@ static void handle_signal(int sig) {
         polecenie_2_flag = 1;
     } else if (sig == SIGRTMIN) {
         polecenie_3_flag = 1;
+    } else if (sig == SIGRTMIN + 1) {
+        polecenie_4_flag = 1;
+    } else if (sig == SIGRTMIN + 2) {
+        polecenie_5_S1_flag = 1;
+    } else if (sig == SIGRTMIN + 3) {
+        polecenie_5_S2_flag = 1;
     }
+
 }
 
 static void setup_signals(void) {
@@ -107,11 +117,14 @@ static void setup_signals(void) {
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
 
-    if (sigaction(SIGINT, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGINT)");
-    if (sigaction(SIGTERM, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGTERM)");
-    if (sigaction(SIGUSR1, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGUSR1)");
-    if (sigaction(SIGUSR2, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGUSR2)");
-    if (sigaction(SIGRTMIN, &sa,NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN)");
+    if (sigaction(SIGINT, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGINT)");
+    if (sigaction(SIGTERM, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGTERM)");
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGUSR1)");
+    if (sigaction(SIGUSR2, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGUSR2)");
+    if (sigaction(SIGRTMIN, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN)");
+    if (sigaction(SIGRTMIN + 1, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN + 1)");
+    if (sigaction(SIGRTMIN + 2, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN + 2)");
+    if (sigaction(SIGRTMIN + 3, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN + 3)");
 }
 
 // zamyka magazyn i budzi kierowcow ktorzy ewentualnie tam sa lub przyjada
@@ -121,8 +134,8 @@ static void close_warehouse(IPCContext *ctx) {
     sem_change_val(ctx->sem_id, SEM_WAREHOUSE_FREE, 12, 0);
 }
 
-// zamyka dane stanowisko i budzi pracownika jak czeka na tasmie lub na czesciach
-static void close_station(IPCContext *ctx, int station) {
+// zamyka dane stanowisko i budzi pracownika jak czeka na tasmie lub na czesciach // do poprawy te sztuczne zwiekszanie o 2 kazdej czesci - psuje sie jak zamykam stanowiska.
+static void close_station(IPCContext *ctx, int station, pid_t station_pids[2]) {
     if (station == 1) {
         if (!ctx->state->s1_active) return;
         ctx->state->s1_active = 0;
@@ -133,12 +146,10 @@ static void close_station(IPCContext *ctx, int station) {
         return;
     }
 
-    sem_change_val(ctx->sem_id, SEM_P1, 2, 0);
-    sem_change_val(ctx->sem_id, SEM_P2, 2, 0);
-    sem_change_val(ctx->sem_id, SEM_P3, 2, 0);
-    sem_change_val(ctx->sem_id, SEM_P4, 2, 0);
-    sem_change_val(ctx->sem_id, SEM_BELT_SLOTS, 2, 0);
-    sem_change_val(ctx->sem_id, SEM_BELT_MASS_FREE, 16, 0);
+    pid_t spid = station_pids[station - 1];
+    if (spid > 0) {
+        kill(spid, SIGUSR1);
+    }
 }
 
 // budzi kierowncow na tasmie
@@ -147,10 +158,10 @@ static void wake_drivers(IPCContext *ctx, int total_children) {
 }
 
 // zamyka absolutnie wszystko - polecenie_3 / CTRL + C
-static void shutdown_factory(IPCContext *ctx, int total_children) {
+static void shutdown_factory(IPCContext *ctx, int total_children, pid_t station_pids[2]) {
     close_warehouse(ctx);
-    close_station(ctx, 1);
-    close_station(ctx, 2);
+    close_station(ctx, 1, station_pids);
+    close_station(ctx, 2, station_pids);
     wake_drivers(ctx, total_children);
 }
 
@@ -277,6 +288,9 @@ int main(int argc, char *argv[]) {
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_1 (zamknij magazyn)", SIGUSR1, getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_2 (zamknij montownie)", SIGUSR2, getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_3 (zamknij wszystko)", SIGRTMIN, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_4 (wyrzuc czekajaca ciezarowke)", SIGRTMIN + 1, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_5 (zamknij stanowisko S1)", SIGRTMIN + 2, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_5 (zamknij stanowisko S2)", SIGRTMIN + 3, getpid());
     log_event(ROLE_DYREKTOR, "Start symulacji: P=%d, K=%d, M=%d, L=%d, N=%d, time_scale=%d", P, K, M, L, N, time_scale);
 
     char arg_buf[16];
@@ -287,9 +301,14 @@ int main(int argc, char *argv[]) {
         if (spawn_child("./bin/dostawca", arg_buf) > 0) total_children++;
     }
 
+    pid_t station_pids[2] = { -1, -1 };
     for (int i = 0; i < 2; i++) {
         snprintf(arg_buf, sizeof(arg_buf), "%d", i + 1);
-        if (spawn_child("./bin/pracownik", arg_buf) > 0) total_children++;
+        pid_t pid = spawn_child("./bin/pracownik", arg_buf);
+        if (pid > 0) {
+            station_pids[i] = pid;
+            total_children++;
+        }
     }
 
     for (int i = 0; i < N; i++) {
@@ -316,8 +335,8 @@ int main(int argc, char *argv[]) {
         if (polecenie_2_flag) {
             polecenie_2_flag = 0;
             log_event(ROLE_DYREKTOR, ">>> polecenie_2 (SIGUSR2): Zamykam montownie (S1 i S2)");
-            close_station(&ctx, 1);
-            close_station(&ctx, 2);
+            close_station(&ctx, 1, station_pids);
+            close_station(&ctx, 2, station_pids);
             wake_drivers(&ctx, total_children);
         }
 
@@ -325,14 +344,39 @@ int main(int argc, char *argv[]) {
             polecenie_3_flag = 0;
             log_event(ROLE_DYREKTOR, ">>> polecenie_3 (SIGRTMIN): Zamykam magazyn i montownie jednoczesnie, zapisuje stan magazynu do pliku");
             save_warehouse_state(&ctx);
-            shutdown_factory(&ctx, total_children);
+            shutdown_factory(&ctx, total_children, station_pids);
             break;
+        }
+
+        if (polecenie_4_flag) {
+            polecenie_4_flag = 0;
+            pid_t tpid = ctx.state->current_truck_pid;
+            if (tpid > 0) {
+                log_event(ROLE_DYREKTOR, ">>> polecenie_4 (SIGRTMIN+1): Wysylam SIGUSR1 do ciezarowki przy rampie (PID: %d)", tpid);
+                if (kill(tpid, SIGUSR1) == -1) {
+                    log_sys_warning("Blad kill(SIGUSR1) do ciezarowki");
+                }
+            } else {
+                log_event(ROLE_DYREKTOR, ">>> polecenie_4 (SIGRTMIN+1): Zadna ciezarowka nie stoi teraz przy rampie.");
+            }
+        }
+
+        if (polecenie_5_S1_flag) {
+            polecenie_5_S1_flag = 0;
+            log_event(ROLE_DYREKTOR, ">>> polecenie_5 (SIGRTMIN+2): Zamykam stanowisko S1");
+            close_station(&ctx, 1, station_pids);
+        }
+
+        if (polecenie_5_S2_flag) {
+            polecenie_5_S2_flag = 0;
+            log_event(ROLE_DYREKTOR, ">>> polecenie_5 (SIGRTMIN+3): Zamykam stanowisko S2");
+            close_station(&ctx, 2, station_pids);
         }
     }
 
     log_event(ROLE_DYREKTOR, "Koncze symulacje");
     
-    shutdown_factory(&ctx, total_children);
+    shutdown_factory(&ctx, total_children, station_pids);
 
     int finished = 0;
     while (finished < total_children) {

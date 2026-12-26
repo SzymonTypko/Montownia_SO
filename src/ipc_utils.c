@@ -97,58 +97,6 @@ int sem_change_val(int sem_id, int sem_num, int val, int flags) {
     return 0;
 }
 
-// czeka az 3 podane czesci beda dostepne jednoczesnie
-int sem_wait_parts(int sem_id, int s1, int s2, int s3) {
-    struct sembuf ops[3];
-
-    ops[0].sem_num = s1;
-    ops[0].sem_op = -1;
-    ops[0].sem_flg = 0;
-
-    ops[1].sem_num = s2;
-    ops[1].sem_op = -1;
-    ops[1].sem_flg = 0;
-
-    ops[2].sem_num = s3;
-    ops[2].sem_op = -1;
-    ops[2].sem_flg = 0;
-
-    while (semop(sem_id, ops, 3) == -1) {
-        if (errno == EINTR) {
-            continue;
-        }
-        if (errno == EIDRM || errno == EINVAL) {
-            return -1;
-        }
-        fatal_error("Blad semop(sem_wait_parts)");
-    }
-    return 0;
-}
-
-// jednoczesnie czeka az bedzie wolne miejsce jak i możliwosc polozenia ciezaru na tasmie
-int sem_wait_belt(int sem_id, int mass) {
-    struct sembuf ops[2];
-
-    ops[0].sem_num = SEM_BELT_SLOTS;
-    ops[0].sem_op = -1;
-    ops[0].sem_flg = 0;
-
-    ops[1].sem_num = SEM_BELT_MASS_FREE;
-    ops[1].sem_op = -mass;
-    ops[1].sem_flg = 0;
-
-    while (semop(sem_id, ops, 2) == -1) {
-        if (errno == EINTR) {
-            continue;
-        }
-        if (errno == EIDRM || errno == EINVAL) {
-            return -1;
-        }
-        fatal_error("Blad semop(sem_wait_belt)");
-    }
-    return 0;
-}
-
 int sem_get_val(int sem_id, int sem_num) {
     int val = semctl(sem_id, sem_num, GETVAL, 0);
     if (val == -1) {
@@ -191,6 +139,8 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     ctx.state->warehouse_open = 1;
     ctx.state->s1_active = 1;
     ctx.state->s2_active = 1;
+
+    ctx.state->current_truck_pid = 0;
 
     key_t sem_key = ftok(".", 'S');
     if (sem_key == -1) {

@@ -7,7 +7,24 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/sem.h>
+#include <signal.h>
+#include <errno.h>
 
+static volatile sig_atomic_t stop_station = 0;
+
+static void handle_stop_signal() {
+    stop_station = 1;
+}
+
+static void setup_worker_signal(void) {
+    struct sigaction sa;
+    sa.sa_handler = handle_stop_signal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) {
+        fatal_error("Blad sigaction(SIGUSR1) w pracowniku");
+    }
+}
 
 int is_active(const SharedState *state, int type) {
     if (type == 1) return state->s1_active;
@@ -41,12 +58,25 @@ int main(int argc, char *argv[]) {
     srand((time(NULL) ^ getpid()));
 
     IPCContext ctx = ipc_attach();
+    setup_worker_signal();
     ms_sleep_range(ctx.state->time_scale, type*1000, type*1000);
     log_event(ROLE_PRACOWNIK, "Pracownik S%d gotowy", type);
 
-    while (is_active(ctx.state, type)) {
+    while (is_active(ctx.state, type) && !stop_station) {
         // czekaj az 3 czesci beda dostepne
-        if (sem_wait_parts(ctx.sem_id, sem_a, sem_b, sem_c) == -1) {
+        struct sembuf ops_p[3];
+        ops_p[0].sem_num = sem_a;
+        ops_p[0].sem_op = -1;
+        ops_p[0].sem_flg = 0;
+        ops_p[1].sem_num = sem_b;
+        ops_p[1].sem_op = -1;
+        ops_p[1].sem_flg = 0;
+        ops_p[2].sem_num = sem_c;
+        ops_p[2].sem_op = -1;
+        ops_p[2].sem_flg = 0;
+        while (semop(ctx.sem_id, ops_p, 3) == -1) {
+            if (errno == EINTR && stop_station) break;
+            if (errno == EINTR) continue;
             break;
         }
 
@@ -67,7 +97,16 @@ int main(int argc, char *argv[]) {
         //log_event(ROLE_PRACOWNIK, "S%d stworzyl produkt o masie %d", type, product_mass);
 
         // czekaj az bedzie miesce i doswolona waga na tasmie
-        if (sem_wait_belt(ctx.sem_id, product_mass) == -1) {
+        struct sembuf ops_b[2];
+        ops_b[0].sem_num = SEM_BELT_SLOTS;
+        ops_b[0].sem_op = -1;
+        ops_b[0].sem_flg = 0;
+        ops_b[1].sem_num = SEM_BELT_MASS_FREE;
+        ops_b[1].sem_op = -product_mass;
+        ops_b[1].sem_flg = 0;
+        while (semop(ctx.sem_id, ops_b, 2) == -1) {
+            if (errno == EINTR && stop_station) break;
+            if (errno == EINTR) continue;
             break;
         }
 

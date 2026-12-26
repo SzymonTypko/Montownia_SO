@@ -36,7 +36,6 @@ typedef struct {
 
     // Stan ciężarówek
     pid_t current_truck_pid; // PID ciężarówki stojącej przy taśmie
-    int force_depart;        // 1 = wymuszony odjazd niepełnej ciężarówki (polecenie_4)
 
     // Stan taśmy (ring)
     int belt_head;      // Indeks najstarszego produktu (do zdjęcia przez ciężarówkę)
@@ -70,8 +69,6 @@ void sem_init_val(int sem_id, int sem_num, int val);
 int sem_wait_op(int sem_id, int sem_num, int flags);
 int sem_signal_op(int sem_id, int sem_num, int flags);
 int sem_change_val(int sem_id, int sem_num, int val, int flags);
-int sem_wait_parts(int sem_id, int s1, int s2, int s3);
-int sem_wait_belt(int sem_id, int mass);
 int sem_get_val(int sem_id, int sem_num);
 
 #endif

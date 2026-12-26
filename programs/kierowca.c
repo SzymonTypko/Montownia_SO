@@ -7,6 +7,24 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/sem.h>
+#include <signal.h>
+#include <errno.h>
+
+static volatile sig_atomic_t leave_early = 0;
+
+static void handle_leave_signal() {
+    leave_early = 1;
+}
+
+static void setup_truck_signal(void) {
+    struct sigaction sa;
+    sa.sa_handler = handle_leave_signal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) {
+        fatal_error("Blad sigaction(SIGUSR1) w kierowcy");
+    }
+}
 
 int main(int argc, char *argv[]) {
     int arg = -1;
@@ -17,6 +35,7 @@ int main(int argc, char *argv[]) {
     }
     srand((time(NULL) ^ getpid()));
     IPCContext ctx = ipc_attach();
+    setup_truck_signal();
     int current_load = 0;
     log_event(ROLE_KIEROWCA, "Kierowca nr. %d gotowy", arg);
 
@@ -26,12 +45,25 @@ int main(int argc, char *argv[]) {
             break;
         }
 
+        ctx.state->current_truck_pid = getpid();
+        leave_early = 0;
         int flag = 0;
 
         // laduj
-        while (current_load < ctx.state->truck_cap_L) {
+        while (current_load < ctx.state->truck_cap_L && !leave_early) {
             // czekaj az cos bedzie na tasmie 
-            if (sem_wait_op(ctx.sem_id, SEM_BELT_ITEMS, 0) == -1) {
+            struct sembuf op;
+            op.sem_num = SEM_BELT_ITEMS;
+            op.sem_op = -1;
+            op.sem_flg = 0;
+            if (semop(ctx.sem_id, &op, 1) == -1) {
+                if (errno == EINTR && leave_early) {
+                    log_event(ROLE_KIEROWCA, "> Otrzymano sygnal na przedwczesny odjazd");
+                    break;
+                }
+                if (errno == EINTR) {
+                    continue;
+                }
                 flag = 1;
                 break;
             }
@@ -81,11 +113,14 @@ int main(int argc, char *argv[]) {
             break;
         }
 
+        ctx.state->current_truck_pid = 0;
+
         // odjedz lub koncz robote
-        if (current_load > 0) {
+        if (current_load > 0 || leave_early) {
             log_event(ROLE_KIEROWCA, "Ciezarowka nr. %d rusza w trase (Ladunek: %d/%d)", arg, current_load, ctx.state->truck_cap_L);
             ms_sleep_range(ctx.state->time_scale, TRUCK_TRAVEL_MIN_MS, TRUCK_TRAVEL_MAX_MS);
             current_load = 0;
+            leave_early = 0;
         } else if (!ctx.state->s1_active && !ctx.state->s2_active) {
             break;
         }
