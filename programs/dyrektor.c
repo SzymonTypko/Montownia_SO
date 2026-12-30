@@ -10,6 +10,7 @@
 #include <string.h>
 #include <stdlib.h>
 
+// pomoc wypisywana przy -h i --help
 static void print_usage(const char *program_name) {
     printf("Uzycie: %s [P K M L N time_scale]\n", program_name);
     printf("       %s [--P wartosc] [--K wartosc] [--M wartosc] [--L wartosc] [--N wartosc] [--time-scale wartosc]\n", program_name);
@@ -25,10 +26,9 @@ static void print_usage(const char *program_name) {
     printf("Przyklad: %s --P 120 --K 5 --M 35 --L 25 --N 3 --time-scale 10\n", program_name);
 }
 
+// obsługuje nazwane argumenty podane dyrektorowi
 static void parse_options(int argc, char *argv[], int *P, int *K, int *M, int *L, int *N, int *time_scale) {
-    if (argc == 1) {
-        return;
-    }
+    if (argc == 1) return;
 
     if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         print_usage(argv[0]);
@@ -92,6 +92,7 @@ static volatile sig_atomic_t polecenie_4_flag = 0;     // SIGRTMIN+1 (35)
 static volatile sig_atomic_t polecenie_5_S1_flag = 0;  // SIGRTMIN+2 (36)
 static volatile sig_atomic_t polecenie_5_S2_flag = 0;  // SIGRTMIN+3 (37)
 
+// obsluguje poszczegolne sygnaly
 static void handle_signal(int sig) {
     if (sig == SIGINT || sig == SIGTERM) {
         stop_flag = 1;
@@ -108,9 +109,9 @@ static void handle_signal(int sig) {
     } else if (sig == SIGRTMIN + 3) {
         polecenie_5_S2_flag = 1;
     }
-
 }
 
+// definiuje ktore sygnaly beda obslugiwane
 static void setup_signals(void) {
     struct sigaction sa;
     sa.sa_handler = handle_signal;
@@ -127,14 +128,14 @@ static void setup_signals(void) {
     if (sigaction(SIGRTMIN + 3, &sa, NULL) == -1) fatal_error("Blad sigaction(SIGRTMIN + 3)");
 }
 
-// zamyka magazyn i budzi kierowcow ktorzy ewentualnie tam sa lub przyjada
+// zamyka magazyn i budzi dostawcow ktorzy ewentualnie tam sa lub przyjada
 static void close_warehouse(IPCContext *ctx) {
     if (!ctx->state->warehouse_open) return;
     ctx->state->warehouse_open = 0;
     sem_change_val(ctx->sem_id, SEM_WAREHOUSE_FREE, 12, 0);
 }
 
-// zamyka dane stanowisko i budzi pracownika jak czeka na tasmie lub na czesciach // do poprawy te sztuczne zwiekszanie o 2 kazdej czesci - psuje sie jak zamykam stanowiska.
+// zamyka dane stanowisko i wysyla do niego sygnal aby zakonczyl prace
 static void close_station(IPCContext *ctx, int station, pid_t station_pids[2]) {
     if (station == 1) {
         if (!ctx->state->s1_active) return;
@@ -142,14 +143,11 @@ static void close_station(IPCContext *ctx, int station, pid_t station_pids[2]) {
     } else if (station == 2) {
         if (!ctx->state->s2_active) return;
         ctx->state->s2_active = 0;
-    } else {
-        return;
-    }
+    } 
+    else return;
 
     pid_t spid = station_pids[station - 1];
-    if (spid > 0) {
-        kill(spid, SIGUSR1);
-    }
+    if (spid > 0) kill(spid, SIGUSR1);
 }
 
 // budzi kierowncow na tasmie
@@ -157,7 +155,7 @@ static void wake_drivers(IPCContext *ctx, int total_children) {
     sem_change_val(ctx->sem_id, SEM_BELT_ITEMS, total_children, 0);
 }
 
-// zamyka absolutnie wszystko - polecenie_3 / CTRL + C
+// zamyka magazyn i montownie - polecenie_3 / CTRL + C
 static void shutdown_factory(IPCContext *ctx, int total_children, pid_t station_pids[2]) {
     close_warehouse(ctx);
     close_station(ctx, 1, station_pids);
@@ -165,6 +163,7 @@ static void shutdown_factory(IPCContext *ctx, int total_children, pid_t station_
     wake_drivers(ctx, total_children);
 }
 
+// tworzy proces potomny, podmienia mu kod i przekazuje argument
 static pid_t spawn_child(const char *program_path, const char *arg) {
     pid_t pid = fork();
     if (pid == -1) {
@@ -205,6 +204,7 @@ static void save_warehouse_state(IPCContext *ctx) {
 static void load_warehouse_state(IPCContext *ctx) {
     FILE *f = fopen(WAREHOUSE_STATE_FILE, "r");
     if (f == NULL) {
+        log_sys_warning("Nie udalo sie otworzyc pliku do odczytu stanu magazynu");
         return;
     }
 
@@ -238,7 +238,7 @@ int main(int argc, char *argv[]) {
     int M = 30;          // Maksymalny udźwig taśmy 8K>M 
     int L = 20;          // Ładowność pojedynczej ciężarówki
     int N = 2;           // Liczba ciężarówek
-    int time_scale = 10;  // przyspieszenie czasu
+    int time_scale = 3;  // przyspieszenie czasu
 
     parse_options(argc, argv, &P, &K, &M, &L, &N, &time_scale);
 
@@ -287,8 +287,8 @@ int main(int argc, char *argv[]) {
     log_event(ROLE_DYREKTOR, "Dyrektor uruchomiony (PID: %d) Dostepne sygnaly:", getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_1 (zamknij magazyn)", SIGUSR1, getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_2 (zamknij montownie)", SIGUSR2, getpid());
-    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_3 (zamknij wszystko)", SIGRTMIN, getpid());
-    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_4 (wyrzuc czekajaca ciezarowke)", SIGRTMIN + 1, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_3 (zamknij montownie i magazyn, zapisz stan magazynu do pliku)", SIGRTMIN, getpid());
+    log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_4 (odjazd czekajacej ciezarowki)", SIGRTMIN + 1, getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_5 (zamknij stanowisko S1)", SIGRTMIN + 2, getpid());
     log_event(ROLE_DYREKTOR, "  kill -%d %d  -> polecenie_5 (zamknij stanowisko S2)", SIGRTMIN + 3, getpid());
     log_event(ROLE_DYREKTOR, "Start symulacji: P=%d, K=%d, M=%d, L=%d, N=%d, time_scale=%d", P, K, M, L, N, time_scale);
@@ -353,9 +353,7 @@ int main(int argc, char *argv[]) {
             pid_t tpid = ctx.state->current_truck_pid;
             if (tpid > 0) {
                 log_event(ROLE_DYREKTOR, ">>> polecenie_4 (SIGRTMIN+1): Wysylam SIGUSR1 do ciezarowki przy rampie (PID: %d)", tpid);
-                if (kill(tpid, SIGUSR1) == -1) {
-                    log_sys_warning("Blad kill(SIGUSR1) do ciezarowki");
-                }
+                if (kill(tpid, SIGUSR1) == -1) log_sys_warning("Blad kill(SIGUSR1) do ciezarowki");
             } else {
                 log_event(ROLE_DYREKTOR, ">>> polecenie_4 (SIGRTMIN+1): Zadna ciezarowka nie stoi teraz przy rampie.");
             }
@@ -378,13 +376,12 @@ int main(int argc, char *argv[]) {
     
     shutdown_factory(&ctx, total_children, station_pids);
 
+    // czekaj na procesy potomne
     int finished = 0;
     while (finished < total_children) {
         pid_t ended = wait(NULL);
         if (ended == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
+            if (errno == EINTR) continue;
             log_sys_warning("Blad wait() w procesie Dyrektora");
             break;
         }

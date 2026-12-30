@@ -42,17 +42,13 @@ static void get_current_time_str(char *buffer, size_t size) {
 
 void logger_init(void) {
     FILE *file = fopen(LOG_FILENAME, "w");
-    if (file == NULL) {
-        fatal_error("Blad fopen() w logger_init()");
-    }
+    if (file == NULL) fatal_error("Blad fopen() w logger_init()");
 
     char time_str[16];
     get_current_time_str(time_str, sizeof(time_str));
 
-    fprintf(file, "jakis naglowek\n");
-    if (fclose(file) != 0) {
-        fatal_error("Blad fclose() w logger_init()");
-    }
+    fprintf(file, ">>>--->>> SYMULACJA MONTOWNI <<<---<<<\n");
+    if (fclose(file) != 0) fatal_error("Blad fclose() w logger_init()");
 }
 
 void log_event(LogRole role, const char *format, ...) {
@@ -74,7 +70,7 @@ void log_event(LogRole role, const char *format, ...) {
     const char *color = get_role_color(role);
     pid_t pid = getpid();
 
-    printf("[%s] %s[%-9s | PID:%d]%s %s\n", time_str, color, name, pid, ANSI_RESET, msg_buf);
+    printf("[%s] %s[%-9s | PID: %d]%s %s\n", time_str, color, name, pid, ANSI_RESET, msg_buf);
     fflush(stdout);
 
     FILE *file = fopen(LOG_FILENAME, "a");
@@ -85,7 +81,5 @@ void log_event(LogRole role, const char *format, ...) {
 
     fprintf(file, "[%s] [%-9s | PID:%d] %s\n", time_str, name, pid, msg_buf);
 
-    if (fclose(file) != 0) {
-        log_sys_warning("Blad fclose() podczas zapisu logu");
-    }
+    if (fclose(file) != 0) log_sys_warning("Blad fclose() podczas zapisu logu");
 }

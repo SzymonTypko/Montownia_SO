@@ -25,9 +25,8 @@ void ms_sleep_range(int time_scale, int min, int max) {
     req.tv_nsec = (ms_delay % 1000) * 1000000L;
 
     while (nanosleep(&req, &req) == -1) {
-        if (errno != EINTR) {
+        if (errno != EINTR) 
             log_sys_warning("Blad nanosleep()");
-        }
     }
 }
 
@@ -36,9 +35,8 @@ size_t calculate_shm_size(int belt_cap_K) {
 }
 
 void sem_init_val(int sem_id, int sem_num, int val) {
-    if (semctl(sem_id, sem_num, SETVAL, val) == -1) {
+    if (semctl(sem_id, sem_num, SETVAL, val) == -1)
         fatal_error("Blad semctl(SETVAL)");
-    }
 }
 
 // -1
@@ -49,12 +47,8 @@ int sem_wait_op(int sem_id, int sem_num, int flags) {
     op.sem_flg = flags;
 
     while (semop(sem_id, &op, 1) == -1) {
-        if (errno == EINTR) {
-            continue;
-        }
-        if (errno == EIDRM || errno == EINVAL) {
-            return -1;
-        }
+        if (errno == EINTR) continue;
+        if (errno == EIDRM || errno == EINVAL) return -1;
         fatal_error("Blad semop(wait)");
     }
     return 0;
@@ -68,12 +62,8 @@ int sem_signal_op(int sem_id, int sem_num, int flags) {
     op.sem_flg = flags;
 
     while (semop(sem_id, &op, 1) == -1) {
-        if (errno == EINTR) {
-            continue;
-        }
-        if (errno == EIDRM || errno == EINVAL) {
-            return -1;
-        }
+        if (errno == EINTR) continue;
+        if (errno == EIDRM || errno == EINVAL) return -1;
         fatal_error("Blad semop(signal)");
     }
     return 0;
@@ -86,12 +76,8 @@ int sem_change_val(int sem_id, int sem_num, int val, int flags) {
     op.sem_flg = flags;
 
     while (semop(sem_id, &op, 1) == -1) {
-        if (errno == EINTR) {
-            continue;
-        }
-        if (errno == EIDRM || errno == EINVAL) {
-            return -1;
-        }
+        if (errno == EINTR) continue;
+        if (errno == EIDRM || errno == EINVAL) return -1;
         fatal_error("Blad semop(val)");
     }
     return 0;
@@ -99,12 +85,11 @@ int sem_change_val(int sem_id, int sem_num, int val, int flags) {
 
 int sem_get_val(int sem_id, int sem_num) {
     int val = semctl(sem_id, sem_num, GETVAL, 0);
-    if (val == -1) {
-        log_sys_warning("Blad semctl(GETVAL)");
-    }
+    if (val == -1) log_sys_warning("Blad semctl(GETVAL)");
     return val;
 }
 
+// wywoluje tylko dyrektor
 IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     IPCContext ctx;
     ctx.shm_id = -1;
@@ -112,19 +97,18 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     ctx.state = NULL;
 
     key_t shm_key = ftok(".", 'M');
-    if (shm_key == -1) {
-        fatal_error("Blad ftok() dla pamieci dzielonej");
-    }
+    if (shm_key == -1) fatal_error("Blad ftok() dla pamieci dzielonej");
 
+    // stworz pamiec dzielona
     size_t shm_size = calculate_shm_size(K);
     ctx.shm_id = shmget(shm_key, shm_size, IPC_CREAT | IPC_EXCL | 0600);
-    if (ctx.shm_id == -1) {
-        fatal_error("Blad shmget() podczas tworzenia pamieci dzielonej");
-    }
+    if (ctx.shm_id == -1) fatal_error("Blad shmget() podczas tworzenia pamieci dzielonej");
 
+    // odrazu podlacz pamiec dzielona
     ctx.state = (SharedState *)shmat(ctx.shm_id, NULL, 0);
     if (ctx.state == (void *)-1) {
-        shmctl(ctx.shm_id, IPC_RMID, NULL);
+        ctx.state = NULL;
+        ipc_destroy(&ctx);
         fatal_error("Blad shmat() w ipc_create()");
     }
 
@@ -139,7 +123,6 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
     ctx.state->warehouse_open = 1;
     ctx.state->s1_active = 1;
     ctx.state->s2_active = 1;
-
     ctx.state->current_truck_pid = 0;
 
     key_t sem_key = ftok(".", 'S');
@@ -148,6 +131,7 @@ IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale) {
         fatal_error("Blad ftok() dla semaforow");
     }
 
+    // stworz zbior semaforow
     ctx.sem_id = semget(sem_key, SEM_COUNT, IPC_CREAT | IPC_EXCL | 0600);
     if (ctx.sem_id == -1) {
         ipc_destroy(&ctx);
@@ -175,17 +159,14 @@ IPCContext ipc_attach() {
     ctx.state = NULL;
 
     key_t shm_key = ftok(".", 'M');
-    if (shm_key == -1) {
-        fatal_error("Blad ftok() w ipc_attach()");
-    }
+    if (shm_key == -1) fatal_error("Blad ftok() w ipc_attach()");
 
     ctx.shm_id = shmget(shm_key, 0, 0600); // 0 bo juz istnieje
-    if (ctx.shm_id == -1) {
-        fatal_error("Blad shmget() w ipc_attach()");
-    }
+    if (ctx.shm_id == -1) fatal_error("Blad shmget() w ipc_attach()");
 
     ctx.state = (SharedState *)shmat(ctx.shm_id, NULL, 0);
     if (ctx.state == (void *)-1) {
+        ctx.state = NULL;
         fatal_error("Blad shmat() w ipc_attach()");
     }
 
@@ -206,31 +187,26 @@ IPCContext ipc_attach() {
 
 void ipc_detach(IPCContext *ctx) {
     if (ctx != NULL && ctx->state != NULL && ctx->state != (void *)-1) {
-        if (shmdt(ctx->state) == -1) {
+        if (shmdt(ctx->state) == -1) 
             log_sys_warning("Blad shmdt() podczas odlaczania pamieci dzielonej");
-        }
         ctx->state = NULL;
     }
 }
 
 void ipc_destroy(IPCContext *ctx) {
-    if (ctx == NULL) {
-        return;
-    }
+    if (ctx == NULL) return;
 
     ipc_detach(ctx);
 
     if (ctx->shm_id != -1) {
-        if (shmctl(ctx->shm_id, IPC_RMID, NULL) == -1) {
+        if (shmctl(ctx->shm_id, IPC_RMID, NULL) == -1) 
             log_sys_warning("Blad shmctl() podczas usuwania pamieci dzielonej");
-        }
         ctx->shm_id = -1;
     }
 
     if (ctx->sem_id != -1) {
-        if (semctl(ctx->sem_id, 0, IPC_RMID) == -1) {
+        if (semctl(ctx->sem_id, 0, IPC_RMID) == -1) 
             log_sys_warning("Blad semctl(IPC_RMID)");
-        }
         ctx->sem_id = -1;
     }
 }

@@ -61,9 +61,7 @@ int main(int argc, char *argv[]) {
                     log_event(ROLE_KIEROWCA, "> Otrzymano sygnal na przedwczesny odjazd");
                     break;
                 }
-                if (errno == EINTR) {
-                    continue;
-                }
+                if (errno == EINTR) continue;
                 flag = 1;
                 break;
             }
@@ -74,7 +72,10 @@ int main(int argc, char *argv[]) {
                 break;
             }
 
-            // jezeli ilosc jest inna niz wartosc semafora to znaczy ze dyrektor to zmienil
+            // jezeli ilosc jest inna niz wartosc semafora to znaczy ze dyrektor zakonczyl symulacje
+            // jezeli zakonczyla sie symulacja to wake_drivers podbil SEM_BELT_ITEMS czyli przechodze do tego miejsca
+            // jezeli belt_count == 0 to wiadomo ze obudzil dyrektor 
+            // jezeli belt_count != 0 to normalnie sie wybudzil bo cos sie pojawilo na tasmie
             if (ctx.state->belt_count == 0) {
                 sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO);
                 break;
@@ -109,9 +110,7 @@ int main(int argc, char *argv[]) {
         if (flag) break;
 
         // odjedz z rampy i zwolnij miejsce przy rampie
-        if (sem_change_val(ctx.sem_id, SEM_RAMP_FREE, 1, SEM_UNDO) == -1) {
-            break;
-        }
+        if (sem_change_val(ctx.sem_id, SEM_RAMP_FREE, 1, SEM_UNDO) == -1) break;
 
         ctx.state->current_truck_pid = 0;
 
@@ -121,9 +120,7 @@ int main(int argc, char *argv[]) {
             ms_sleep_range(ctx.state->time_scale, TRUCK_TRAVEL_MIN_MS, TRUCK_TRAVEL_MAX_MS);
             current_load = 0;
             leave_early = 0;
-        } else if (!ctx.state->s1_active && !ctx.state->s2_active) {
-            break;
-        }
+        } else if (!ctx.state->s1_active && !ctx.state->s2_active) break;
     }
 
     log_event(ROLE_KIEROWCA, "Ciezarowka nr. %d zakonczyla prace", arg);

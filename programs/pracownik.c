@@ -81,14 +81,10 @@ int main(int argc, char *argv[]) {
         }
 
         // czy przy czekaniu na czesci nie zamknieto stanowiska
-        if (!is_active(ctx.state, type)) {
-            break;
-        }
+        if (!is_active(ctx.state, type)) break;
 
         // zmiejsz ilosc w magazynie budz przy tym dostawcow
-        if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, product_mass, 0) == -1) {
-            break;
-        }
+        if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, product_mass, 0) == -1) break;
 
         log_event(ROLE_PRACOWNIK, "S%d pobral 3 czesci o masie %d", type, product_mass);
 
@@ -96,7 +92,7 @@ int main(int argc, char *argv[]) {
 
         //log_event(ROLE_PRACOWNIK, "S%d stworzyl produkt o masie %d", type, product_mass);
 
-        // czekaj az bedzie miesce i doswolona waga na tasmie
+        // czekaj az bedzie miesce i dozwolona waga na tasmie
         struct sembuf ops_b[2];
         ops_b[0].sem_num = SEM_BELT_SLOTS;
         ops_b[0].sem_op = -1;
@@ -110,15 +106,10 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        // znowu - jak czekal za dlugo to moze juz zamkneli
-        if (!is_active(ctx.state, type)) {
-            break;
-        }
+        if (!is_active(ctx.state, type)) break;
 
-        // wez ekskluzywny dostep do tasmy aby ci drugi pracownik nie przeszkadzial
-        if (sem_wait_op(ctx.sem_id, SEM_BELT, SEM_UNDO) == -1) {
-            break;
-        }
+        // wez ekskluzywny dostep do tasmy aby ci drugi pracownik nie przeszkadzal
+        if (sem_wait_op(ctx.sem_id, SEM_BELT, SEM_UNDO) == -1) break;
 
         ctx.state->belt_items[ctx.state->belt_tail] = type;
         ctx.state->belt_tail = (ctx.state->belt_tail + 1) % ctx.state->belt_cap_K;
@@ -126,14 +117,10 @@ int main(int argc, char *argv[]) {
         ctx.state->belt_count++;
 
         // oddaj dostep do tasmy
-        if (sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO) == -1) {
-            break;
-        }
+        if (sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO) == -1) break;
 
-        // zmien ilosc produktow na tasmie - aby kierowcy sie polapali ze trzeba cos odebrac
-        if (sem_signal_op(ctx.sem_id, SEM_BELT_ITEMS, 0) == -1) {
-            break;
-        }
+        // zmien ilosc produktow na tasmie aby kierowcy sie polapali ze trzeba cos odebrac
+        if (sem_signal_op(ctx.sem_id, SEM_BELT_ITEMS, 0) == -1) break;
 
         log_event(ROLE_PRACOWNIK, "S%d odlozyl produkt o masie %d na tasmie (Tasma: %d/%d | masa: %02d/%d)",
                   type, product_mass,

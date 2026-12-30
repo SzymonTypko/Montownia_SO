@@ -55,7 +55,7 @@ typedef struct {
 // uspij na losowy czas z przedzialu [min;max], przeskaluj ten czas przez time_scale
 void ms_sleep_range(int time_scale, int min, int max);
 
-// pamiec dzielona
+// obsluga ipc (semafory + pamiec dzielona)
 
 size_t calculate_shm_size(int belt_cap_K);
 IPCContext ipc_create(int P, int K, int M, int L, int N, int time_scale);
@@ -63,7 +63,7 @@ IPCContext ipc_attach();
 void ipc_detach(IPCContext *ctx);
 void ipc_destroy(IPCContext *ctx);
 
-// semafory
+// operacje na semaforach
 
 void sem_init_val(int sem_id, int sem_num, int val);
 int sem_wait_op(int sem_id, int sem_num, int flags);

@@ -27,23 +27,19 @@ int main(int argc, char *argv[]) {
         log_error("Nieznany typ podzespolu: %d\n", type);
         return 1;
     }
-    if (part_size == 4) {
-        part_size = 3;
-    }
+    if (part_size == 4) part_size = 3;
 
     srand((time(NULL) ^ getpid()));
 
     IPCContext ctx = ipc_attach();
-    ms_sleep_range(ctx.state->time_scale, type*1000, type*1000);
+    ms_sleep_range(ctx.state->time_scale, type*1000, type*1000); // spij drobny czas na start dla lepszego efektu
     log_event(ROLE_DOSTAWCA, "Dostawca P%d zaczyna pracować", type);
 
     while (1) {
         ms_sleep_range(ctx.state->time_scale, SUPPLIER_DELIVERY_MIN_MS, SUPPLIER_DELIVERY_MAX_MS);
 
         // odejmij od SEM_WAREHOUSE_FREE rozmiar czesci, jak sie nie da to czekaj
-        if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, -part_size, 0) == -1) {
-            break;
-        }
+        if (sem_change_val(ctx.sem_id, SEM_WAREHOUSE_FREE, -part_size, 0) == -1) break;
 
         // (polecenie_1 / polecenie_3)
         if (!ctx.state->warehouse_open) {
