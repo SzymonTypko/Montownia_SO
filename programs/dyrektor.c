@@ -233,12 +233,12 @@ static void load_warehouse_state(IPCContext *ctx) {
 }
 
 int main(int argc, char *argv[]) {
-    int P = 100;          // Pojemność magazynu
+    int P = 100;         // Pojemność magazynu
     int K = 4;           // Maksymalna liczba sztuk na taśmie
     int M = 30;          // Maksymalny udźwig taśmy 8K>M 
     int L = 20;          // Ładowność pojedynczej ciężarówki
     int N = 2;           // Liczba ciężarówek
-    int time_scale = 3;  // przyspieszenie czasu
+    int time_scale = 1;  // przyspieszenie czasu
 
     parse_options(argc, argv, &P, &K, &M, &L, &N, &time_scale);
 
