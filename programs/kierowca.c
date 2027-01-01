@@ -84,7 +84,7 @@ int main(int argc, char *argv[]) {
             int station = ctx.state->belt_items[ctx.state->belt_head];
             int mass = (station == 1) ? MASS_S1 : MASS_S2;
 
-            // nie misci sie produkt z tasmy
+            // nie miesci sie produkt z tasmy
             if (current_load > 0 && current_load + mass > ctx.state->truck_cap_L) {
                 sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO);  // oddaj dostep do tasmy pracownikowi lub innej ciezarowce
                 sem_signal_op(ctx.sem_id, SEM_BELT_ITEMS, 0);   // jednak odloz produkt bo sie i tak nie zmiesci
@@ -97,10 +97,10 @@ int main(int argc, char *argv[]) {
             current_load += mass;
 
             // oddaj dostep do tasmy
-            sem_change_val(ctx.sem_id, SEM_BELT, 1, SEM_UNDO); 
+            sem_signal_op(ctx.sem_id, SEM_BELT, SEM_UNDO); 
 
             // uaktualnij dane tasmy budzac pracownika
-            sem_change_val(ctx.sem_id, SEM_BELT_SLOTS, 1, 0);
+            sem_signal_op(ctx.sem_id, SEM_BELT_SLOTS, 0);
             sem_change_val(ctx.sem_id, SEM_BELT_MASS_FREE, mass, 0);
 
             log_event(ROLE_KIEROWCA, "Ciezarowka nr. %d zaladowala S%d (+%d) | Paka: %d/%d | Tasma: %d szt, %d masy",
@@ -110,7 +110,7 @@ int main(int argc, char *argv[]) {
         if (flag) break;
 
         // odjedz z rampy i zwolnij miejsce przy rampie
-        if (sem_change_val(ctx.sem_id, SEM_RAMP_FREE, 1, SEM_UNDO) == -1) break;
+        if (sem_signal_op(ctx.sem_id, SEM_RAMP_FREE, SEM_UNDO) == -1) break;
 
         ctx.state->current_truck_pid = 0;
 

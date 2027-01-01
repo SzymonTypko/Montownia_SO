@@ -62,9 +62,10 @@ Uruchomienie z domyślnymi parametrami:
 Uruchomienie pomocy użycia:
 
 ```bash
-./bin/dyrektor -h
-# lub
 ./bin/dyrektor --help
+```
+```bash
+./bin/dyrektor -h
 ```
 
 Uruchomienie z własnymi parametrami:
@@ -83,7 +84,7 @@ Uruchomienie niektórymi zmienionymi nazwanymi parametrami:
 
 ### 2.2 Środowisko testowe
 
-TODO spisac dane z torusa
+`torus.uck.pk.edu.pl` (Debian 13, Linux 6.12, `gcc 14.2.0`, `-std=c11 -Wall -Wextra -Werror`)
 
 ### 2.3 Tryb testowy / konfiguracja czasu
 
@@ -302,13 +303,35 @@ Chroniony semaforem binarnym `SEM_RAMP_FREE` z flagą `SEM_UNDO`. Zapis `current
 
 **Kod:** [TODO link do kierowca.c]
 
-TODO dopisac cos z SEM_WAREHOUSE_FREE i inne
+### 6.3 Zarządzanie pojemnością magazynu
+
+- Dostawcy przed dodaniem części do magazynu muszą zarezerwować wymaganą liczbę jednostek na semaforze zliczającym `SEM_WAREHOUSE_FREE` (`-part_size`). Dopiero po udanej rezerwacji zwiększają licznik odpowiedniego podzespołu (`SEM_P1..SEM_P4` o `+1`). Chroni to magazyn przed przepełnieniem i wyklucza konieczność dodatkowego muteksu na same liczniki sztuk.  
+  
+    **Kod:** [TODO link do dostawca.c]
+
+- Pracownicy zwalniają miejsce w magazynie (`SEM_WAREHOUSE_FREE + product_mass`) dopiero po atomowym pobraniu wszystkich trzech wymaganych podzespołów.
+
+    **Kod:** [TODO link do pracownik.c]
+
+### 6.4 Atomowa rezerwacja miejsca i udźwigu na taśmie 
+
+Odłożenie wyrobu na taśmę wymaga jednoczesnego spełnienia dwóch warunków: wolnego miejsca (`SEM_BELT_SLOTS >= 1`) oraz wystarczającego udźwigu (`SEM_BELT_MASS_FREE >= product_mass`). Rezerwacja obu zasobów odbywa się w **jednym atomowym wywołaniu `semop()`** przed wejściem pod muteks `SEM_BELT`. Zapobiega to sytuacji, w której pracownik zajmuje slot bez wolnej masy (albo odwrotnie) i blokuje drugiego pracownika lub kierowcę.
+
+**Kod:** [TODO link do pracownik.c]
 
 ---
 
 ## 7. Testy
 
 [TODO do uzupełnienia]
+
+Pomysly
+- duze N - obciazeniowy
+- dostawca p1 lub p4 nie dowozi - czy z jedym stanowiskiem ruszy
+- sygnaly - np ten z wczesniejszym odjazdem
+- zabicie ciezarowki przy rampie - sprawdzic czy odda innej dostep czy deadlock
+- zapis i odczyt magazynu - nawet jak zmienie pomiedzy wywolaniami rozmiar
+- niskie wartosci na tasmie K = 1, M = 8, L = 8, P = 9 - takie waskie gardlo czy sie nie dedlokuje
 
 ---
 
@@ -341,11 +364,74 @@ TODO dopisac cos z SEM_WAREHOUSE_FREE i inne
 
 **Rozwiązanie:** Przerwanie blokującego `semop()` sygnałem `SIGUSR1` wysłanym bezpośrednio na PID danego pracownika (bez modyfikacji wartości semaforów magazynu).
 
-TODO dopisac o tym semop w pracowniku dla 3 czesci jednoczesnie i zastapienie licznikow czesci w SharedState na semafory SEM_P1..SEM_P4
+### 9.3 Złożona synchronizacja magazynu i ryzyko zakleszczenia przy pobieraniu 3 części
+
+**Problem:** W pierwotnej wersji liczba podzespołów (`P1`–`P4`) była przechowywana w pamięci dzielonej (`SharedState`), co wymuszało użycie dodatkowego muteksu oraz wielu pomocniczych semaforów pilnujących różnych etapów dostępu do magazynu. Dodatkowo pobieranie trzech wymaganych części przez stanowiska `S1` i `S2` jako osobnych operacji groziło zakleszczeniem (np. `S1` rezerwuje `P2`, `S2` rezerwuje `P3` i oba procesy blokują się nawzajem).
+
+**Rozwiązanie:** Zastąpienie liczników w `SharedState` bezpośrednio semaforami zliczającymi `SEM_P1..SEM_P4` oraz użycie pojedynczego, atomowego wywołania `semop()` na tablicy trzech struktur `struct sembuf` TODO link . Jądro systemu przydziela pracownikowi wszystkie trzy wymagane podzespoły jednocześnie albo nie pobiera żadnego, co całkowicie wyeliminowało problem zakleszczeń i uprościło architekturę magazynu.
 
 ---
 
 ## 10. Linki do fragmentów kodu
 
-TODO dodac tabelki podzielone na klasy dzialan - Tworzenie i obsługa procesów/Obsługa sygnałów/Semafory/Pamięć dzielona/funkcje pomocnicze
+### 10.1 Tworzenie i obsługa procesów
+
+TODO linki 
+
+| Funkcja | Plik | Linia |
+|---------|------|-------|
+| fork() - tworzenie procesu potomnego | dyrektor.c |  |
+| execl() - uruchomienie procesów potomnych | dyrektor.c |  |
+| wait() - czekanie na zakończenie procesów potomnych | dyrektor.c |  |
+| exit() - zakończenie procesu | error_handler.c |  |
+
+
+### 10.2 Obsługa sygnałów
+
+| Funkcja | Plik | Linia |
+|---------|------|-------|
+| handle_signal() - obsługa sygnałów dla dyrektora | dyrektor.c |  |
+| handle_stop_signal() - obsługa zatrzymania stanowiska | pracownik.c |  |
+| handle_leave_signal() - obsługa wcześniejszego odjazdu | kierowca.c |  |
+| sigaction() - przypisanie handlera do danych sygnałów | dyrektor.c |  |
+| signal() - ignorowanie sygnałów przez procesy potomne | dyrektor.c |  |
+| kill() - wysyłanie SIGUSR1 do danego stanowiska | dyrektor.c |  |
+| kill() - wysyłanie SIGUSR1 do ciężarówki przy rampie | dyrektor.c |  |
+
+### 10.3 Semafory System V
+
+| Funkcja | Plik | Linia |
+|---------|------|-------|
+| semget(IPC_CREAT) - tworzenie semaforów | ipc_utils.c |  |
+| semctl(SETVAL) - inicjalizacja semaforów | ipc_utils.c |  |
+| semctl(IPC_RMID) - usuwanie semaforów | ipc_utils.c |  |
+| semctl(GETVAL) - pobeiranie wartosci semaforów | ipc_utils.c |  |
+| semop() - operacje wait/signal/... | ipc_utils.c |  |
+| semop(sem_ops[]) - pobieranie trzech części atomowo | pracownik.c |  |
+
+### 10.4 Pamięć dzielona System V
+
+| Funkcja | Plik | Linia |
+|---------|------|-------|
+| shmget(IPC_CREAT) - tworzenie segmentu | ipc_utils.c |  |
+| shmat() - przyłączenie | ipc_utils.c |  |
+| shmdt() - odłączenie | ipc_utils.c |  |
+| shmctl(IPC_RMID) - usuwanie | ipc_utils.c |  |
+
+### 10.5 Funkcje pomocnicze
+
+| Funkcja | Plik | Linia |
+|---------|------|-------|
+| ftok() | ipc_utils.c |  |
+| calculate_shm_size() | ipc_utils.c |  |
+| ipc_attach() | ipc_utils.c |  |
+| ipc_destroy() | ipc_utils.c |  |
+| ms_sleep_range() | ipc_utils.c |  |
+| spawn_child() | dyrektor.c |  |
+| log_event() | logger.c |  |
+| get_max_user_processes() | error_handler.c |  |
+| save_warehouse_state() | dyrektor.c |  |
+| load_warehouse_state() | dyrektor.c |  |
+
+---
 
